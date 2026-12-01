@@ -12,16 +12,16 @@ Generated automatically by `npm run validate:content`.
 
 | Category | Core Seed / Phase 1 | Curriculum Expansion (M1 + M2 + M3) | Total Verified |
 |---|---:|---:|---:|
-| Vocabulary & Lexical Entries | 24 | 1444 | 1468 |
+| Vocabulary & Lexical Entries | 24 | 6397 | 6421 |
 | Grammar Academy Lessons | 7 | 48 | 55 |
-| Thematic Vocabulary Collections | 0 | 30 | 30 |
+| Thematic Vocabulary Collections | 0 | 80 | 80 |
 | Interactive Practice Bank Exercises | 0 | 600 | 600 |
 | Grammar Academy Mini-Quizzes | 8 | 144 | 152 |
 | Milestone 2 Academy Interactive Exercises | 0 | 1830 | 1830 |
 | Milestone 3 Curriculum, Assessment & IELTS Exercises (Newly Authored) | 0 | 1608 | 1608 |
 | Milestone 4A Full 40/40 Mock Listening & Reading Questions | 0 | 160 | 160 |
 | IELTS Mastery Center Activities & Banks | 7 | 384 | 391 |
-| Sharded Search Index Entries | 0 | 2911 | 2911 |
+| Sharded Search Index Entries | 0 | 7914 | 7914 |
 | Core Learning Path Exercises | 192 | 0 | 192 |
 | **Combined Interactive Exercises** | **200** | **4342** | **4542** |
 | Learning Path CEFR Units | 12 | 36 | 48 |
@@ -44,13 +44,13 @@ Generated automatically by `npm run validate:content`.
 
 | CEFR Level | Vocabulary Entries | Grammar Academy Lessons | Interactive Exercise Bank |
 |---|---:|---:|---:|
-| A1 | 209 | 8 | 100 |
-| A2 | 325 | 8 | 100 |
-| B1 | 240 | 8 | 100 |
-| B2 | 233 | 8 | 100 |
-| C1 | 208 | 8 | 100 |
-| C2 | 229 | 8 | 100 |
-| **Total** | **1444** | **48** | **600** |
+| A1 | 775 | 8 | 100 |
+| A2 | 1002 | 8 | 100 |
+| B1 | 1724 | 8 | 100 |
+| B2 | 1292 | 8 | 100 |
+| C1 | 1120 | 8 | 100 |
+| C2 | 484 | 8 | 100 |
+| **Total** | **6397** | **48** | **600** |
 
 ## Breakdown by CEFR Level (Milestone 2 Academies)
 
@@ -101,6 +101,6 @@ Note: Milestone 3 units additionally link **51 reused drill references** from th
 1. **Zero duplicate IDs** across all vocabulary entries, grammar topics, collections, exercises, Milestone 2 academies, Milestone 3 units/lessons/assessments, and external resources.
 2. **Zero duplicate headwords** (normalized `word + senseLabel`) in expanded vocabulary packs.
 3. **Zero duplicate prompts** inside any expanded level exercise bank, within any Listening/Reading/Pronunciation/Writing lesson, or within any Milestone 3 learning-path lesson or assessment.
-4. **100% referential integrity**: every `vocabularyIds` reference inside all 30 thematic collections exists, every `relatedKnowledgeId` inside all 600 practice exercises resolves, every `IntegratedSequence` links valid assets, and every Milestone 3 `prerequisiteUnitIds`, `masteryAssessmentId`, `targetVocabIds`, `targetGrammarIds`, `reusedExerciseRefs`, and `linked*Ids` reference resolves.
+4. **100% referential integrity**: every `vocabularyIds` reference inside all 80 thematic collections exists, every `relatedKnowledgeId` inside all 600 practice exercises resolves, every `IntegratedSequence` links valid assets, and every Milestone 3 `prerequisiteUnitIds`, `masteryAssessmentId`, `targetVocabIds`, `targetGrammarIds`, `reusedExerciseRefs`, and `linked*Ids` reference resolves.
 5. **100% evaluator round-trip check**: every expanded quiz, bank, Milestone 2 academy, and Milestone 3 exercise (4182 total) passes `evaluateExerciseAnswer(ex, ex.correctAnswer) === true`.
 6. **100% valid external resource URLs**: all 36 resource URLs parse cleanly over HTTPS/HTTP with zero placeholder domains.

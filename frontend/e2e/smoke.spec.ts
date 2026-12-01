@@ -106,7 +106,7 @@ test('desktop routes render cleanly, complete an interactive lesson, and persist
   await page.goto('./#/vocabulary');
   await page.getByRole('button', { name: /C1 Pack/i }).click();
   await expect(page.getByText(/ubiquitous/i)).toBeVisible();
-  await page.getByRole('button', { name: /Thematic Collections \(30\)/i }).click();
+  await page.getByRole('button', { name: /Thematic Collections \(80\)/i }).click();
   await expect(page.getByText(/Greetings, Introductions & Small Talk/i)).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop-vocabulary-collections.png'), fullPage: false });
 

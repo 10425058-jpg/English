@@ -1,4 +1,5 @@
 import type { ThematicCollection } from '@english-quest/shared';
+import { THEMATIC_COLLECTIONS_B4B } from './thematicCollections_b4b';
 
 export const THEMATIC_COLLECTIONS: ThematicCollection[] = [
   // ======================== EVERYDAY ENGLISH (10) ========================
@@ -670,4 +671,5 @@ export const THEMATIC_COLLECTIONS: ThematicCollection[] = [
       'Edit graduate dissertations, policy critiques, and literary essays to C2 editorial polish.',
     ],
   },
+  ...THEMATIC_COLLECTIONS_B4B,
 ];

@@ -40,9 +40,9 @@ import { SPEAKING_LAB_ACTIVITIES } from '@/data/speakingLabData';
 import { WRITING_LAB_PROMPTS } from '@/data/writingPromptsData';
 
 describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
-  it('loads 1,400+ curated unique vocabulary entries distributed cleanly across A1–C2', async () => {
+  it('loads 6,000+ curated unique vocabulary entries distributed cleanly across A1–C2', async () => {
     const vocab = await loadAllVocabulary();
-    expect(vocab.length).toBeGreaterThanOrEqual(1200);
+    expect(vocab.length).toBeGreaterThanOrEqual(5000);
 
     const ids = new Set<string>(SEED_VOCABULARY.map((v) => v.id));
     const keys = new Set<string>();
@@ -60,7 +60,7 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     }
 
     for (const lvl of CEFR_LEVELS) {
-      expect(counts[lvl]).toBeGreaterThanOrEqual(200);
+      expect(counts[lvl]).toBeGreaterThanOrEqual(450);
     }
   });
 
@@ -93,7 +93,7 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
       loadCurriculumMatrix(),
     ]);
 
-    expect(collections.length).toBe(30);
+    expect(collections.length).toBe(80);
     expect(exercises.length).toBe(600);
     expect(resources.length).toBeGreaterThanOrEqual(30);
     expect(matrix.length).toBe(6);
@@ -494,7 +494,7 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     expect(miniAc?.readingPassages.reduce((s, p) => s + p.exercises.length, 0)).toBe(15);
 
     expect(searchShards.length).toBe(SEARCH_SHARD_MANIFEST.totalEntries);
-    expect(searchShards.length).toBeGreaterThanOrEqual(2900);
+    expect(searchShards.length).toBeGreaterThanOrEqual(7800);
     expect(searchEntriesSync(searchShards, 'ubiquitous').some((h) => h.entry.title === 'ubiquitous')).toBe(true);
   });
 });
