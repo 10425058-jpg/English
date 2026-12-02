@@ -18,6 +18,10 @@ import {
 } from 'lucide-react';
 import { DictionaryInspectorModal } from './DictionaryInspectorModal';
 import {
+  MultiwordExplorerSection,
+  type ExpressionSectionKey,
+} from './MultiwordExplorerSection';
+import {
   isDueForReview,
   type CEFRLevel,
   type SM2Quality,
@@ -72,11 +76,13 @@ export function VocabularyPage() {
   const [searchParams] = useSearchParams();
   const initialQ = searchParams.get('q') ?? '';
   const initialTabParam = searchParams.get('tab') ?? '';
+  const initialSectionParam = (searchParams.get('section') ?? 'phrasal_verbs') as ExpressionSectionKey;
   return (
     <VocabularyPageInner
-      key={`${initialQ}|${initialTabParam}`}
+      key={`${initialQ}|${initialTabParam}|${initialSectionParam}`}
       initialQ={initialQ}
       initialTabParam={initialTabParam}
+      initialSectionParam={initialSectionParam}
     />
   );
 }
@@ -84,9 +90,11 @@ export function VocabularyPage() {
 function VocabularyPageInner({
   initialQ,
   initialTabParam,
+  initialSectionParam,
 }: {
   initialQ: string;
   initialTabParam: string;
+  initialSectionParam: ExpressionSectionKey;
 }) {
   const customVocabulary = useQuestStore((s) => s.customVocabulary);
   const vocabularySchedules = useQuestStore((s) => s.vocabularySchedules);
@@ -96,8 +104,14 @@ function VocabularyPageInner({
   const awardActivityXp = useQuestStore((s) => s.awardActivityXp);
 
   const [nowIso] = useState(() => new Date().toISOString());
-  const [tab, setTab] = useState<'flashcards' | 'notebook' | 'collections'>(
-    initialTabParam === 'collections' ? 'collections' : initialQ ? 'notebook' : 'flashcards'
+  const [tab, setTab] = useState<'flashcards' | 'notebook' | 'collections' | 'expressions'>(
+    initialTabParam === 'expressions'
+      ? 'expressions'
+      : initialTabParam === 'collections'
+        ? 'collections'
+        : initialQ
+          ? 'notebook'
+          : 'flashcards'
   );
   const [pack, setPack] = useState<VocabPackKey>('CORE');
   const [activeCollectionDeck, setActiveCollectionDeck] = useState<{
@@ -285,7 +299,7 @@ function VocabularyPageInner({
           </PillBadge>
           <h1 className="mt-2 text-2xl font-black sm:text-3xl">Build Lasting Word Mastery</h1>
           <p className="mt-1 text-sm font-semibold text-[#666666]">
-            6,400+ curated A1–C2 entries, 80 thematic collections, UK/US IPA, Dictionary Inspector &amp; Mastery Modes.
+            6,400+ curated A1–C2 entries, 2,567+ phrasal verbs, idioms &amp; collocations, 80 collections &amp; Dictionary Inspector.
           </p>
         </div>
         <div className="flex gap-2">
@@ -326,10 +340,18 @@ function VocabularyPageInner({
           <FolderHeart className="h-4 w-4 shrink-0" />
           Thematic Collections ({collections.length || 80})
         </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={tab === 'expressions' ? 'secondary' : 'outline'}
+          onClick={() => setTab('expressions')}
+        >
+          <Layers className="h-4 w-4 shrink-0" />
+          Expressions &amp; Collocations (2,567)
+        </TactileButton>
       </div>
 
       {/* Lazy CEFR Pack Selector (Flashcards & Notebook) */}
-      {tab !== 'collections' && (
+      {(tab === 'flashcards' || tab === 'notebook') && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -846,6 +868,17 @@ function VocabularyPageInner({
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'expressions' && (
+        <MultiwordExplorerSection
+          initialSection={initialSectionParam}
+          initialQuery={initialQ}
+          accent={preferences.preferredAccent}
+          speechRate={preferences.speechRate}
+          bilingual={preferences.bilingualExplanations}
+          onInspectVocab={setInspectedEntry}
+        />
       )}
 
       {inspectedEntry && (

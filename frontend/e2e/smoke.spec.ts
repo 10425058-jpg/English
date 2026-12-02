@@ -235,6 +235,14 @@ test('desktop routes render cleanly, complete an interactive lesson, and persist
   await expect(page.getByText(/hotel/i).first()).toBeVisible();
   await page.getByRole('button', { name: /Close global search/i }).click();
 
+  // Check Milestone 4 Batch 4C Multiword Expressions & Collocations Lab
+  await page.goto('./#/vocabulary?tab=expressions');
+  await expect(page.getByText(/Multiword Expressions & Collocations Lab/i)).toBeVisible();
+  await page.getByRole('button', { name: /^Collocations \(/i }).click();
+  await expect(page.getByText(/Avoid L1 trap:/i).first()).toBeVisible();
+  await page.getByRole('button', { name: /^Drills \(/i }).click();
+  await expect(page.getByText(/Check Answer/i)).toBeVisible();
+
   // Also check Onboarding page
   await page.goto('./#/onboarding');
   await expect(page.getByText(/Welcome to English Quest/i)).toBeVisible();

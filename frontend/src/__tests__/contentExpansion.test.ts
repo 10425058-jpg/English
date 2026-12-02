@@ -13,7 +13,11 @@ import {
   loadAllSpeaking,
   loadAllVocabulary,
   loadAllWriting,
+  loadCollocations,
   loadCurriculumMatrix,
+  loadExpressionDrills,
+  loadExpressionGroups,
+  loadIdioms,
   loadIeltsFullMockComponents,
   loadIeltsIdeaBanks,
   loadIeltsListening,
@@ -24,6 +28,7 @@ import {
   loadIeltsWriting,
   loadIntegratedSequences,
   loadLearningResources,
+  loadPhrasalVerbs,
   loadPronunciationLessons,
   loadShadowingSessions,
   loadSpeakingMindsetGuides,
@@ -494,7 +499,48 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     expect(miniAc?.readingPassages.reduce((s, p) => s + p.exercises.length, 0)).toBe(15);
 
     expect(searchShards.length).toBe(SEARCH_SHARD_MANIFEST.totalEntries);
-    expect(searchShards.length).toBeGreaterThanOrEqual(7800);
+    expect(searchShards.length).toBeGreaterThanOrEqual(10000);
     expect(searchEntriesSync(searchShards, 'ubiquitous').some((h) => h.entry.title === 'ubiquitous')).toBe(true);
+    expect(searchEntriesSync(searchShards, 'bite the bullet').some((h) => h.entry.kind === 'vocabulary')).toBe(true);
+    expect(searchEntriesSync(searchShards, 'conduct empirical research').some((h) => h.entry.kind === 'collocation')).toBe(true);
+  });
+
+  it('loads Milestone 4 Batch 4C Multiword Expressions, Collocations (8 patterns), Functions & Drills cleanly', async () => {
+    const [vocab, phrasalVerbs, idioms, collocations, groups, drills] = await Promise.all([
+      loadAllVocabulary(),
+      loadPhrasalVerbs(),
+      loadIdioms(),
+      loadCollocations(),
+      loadExpressionGroups(),
+      loadExpressionDrills(),
+    ]);
+
+    expect(phrasalVerbs.length).toBeGreaterThanOrEqual(500);
+    expect(idioms.length).toBeGreaterThanOrEqual(400);
+    expect(collocations.length).toBeGreaterThanOrEqual(1200);
+    expect(groups.length).toBeGreaterThanOrEqual(24);
+    expect(drills.length).toBeGreaterThanOrEqual(100);
+
+    const patterns = new Set(collocations.map((c) => c.pattern));
+    expect(patterns.size).toBe(8);
+
+    const knowledgeIds = new Set([
+      ...vocab.map((v) => v.id),
+      ...phrasalVerbs.map((v) => v.id),
+      ...idioms.map((v) => v.id),
+      ...collocations.map((c) => c.id),
+      ...groups.map((g) => g.id),
+    ]);
+
+    const drillIds = new Set<string>();
+    for (const ex of drills) {
+      expect(drillIds.has(ex.id)).toBe(false);
+      drillIds.add(ex.id);
+      if (ex.options && !Array.isArray(ex.correctAnswer)) {
+        expect(ex.options).toContain(ex.correctAnswer);
+      }
+      expect(knowledgeIds.has(ex.relatedKnowledgeId ?? '')).toBe(true);
+      expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+    }
   });
 });

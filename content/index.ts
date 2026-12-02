@@ -1,9 +1,11 @@
 import type {
   AssembledIELTSMockExam,
   CEFRLevel,
+  CollocationEntry,
   ConversationScenario,
   CurriculumMatrixEntry,
   Exercise,
+  ExpressionFunctionGroup,
   GrammarTopic,
   IELTSIdeaVocabTopic,
   IELTSListeningActivity,
@@ -575,4 +577,47 @@ export async function assembleIeltsMockExamById(mockId: string): Promise<Assembl
     speakingParts,
   };
 }
+
+/**
+ * Lazy loaders for Milestone 4 Batch 4C Multiword Expressions, Collocations & Communicative Functions.
+ */
+export async function loadPhrasalVerbs(): Promise<Vocabulary[]> {
+  const [core, adv] = await Promise.all([
+    import('./expressions/phrasalVerbs_core').then((m) => m.PHRASAL_VERBS_CORE),
+    import('./expressions/phrasalVerbs_advanced').then((m) => m.PHRASAL_VERBS_ADVANCED),
+  ]);
+  return [...core, ...adv];
+}
+
+export async function loadIdioms(): Promise<Vocabulary[]> {
+  const [day, nua] = await Promise.all([
+    import('./expressions/idioms_everyday').then((m) => m.IDIOMS_EVERYDAY),
+    import('./expressions/idioms_nuanced').then((m) => m.IDIOMS_NUANCED),
+  ]);
+  return [...day, ...nua];
+}
+
+export async function loadCollocations(): Promise<CollocationEntry[]> {
+  const packs = await Promise.all([
+    import('./expressions/collocations_everyday').then((m) => m.COLLOCATIONS_EVERYDAY),
+    import('./expressions/collocations_academic').then((m) => m.COLLOCATIONS_ACADEMIC),
+    import('./expressions/collocations_business_tech').then((m) => m.COLLOCATIONS_BUSINESS_TECH),
+    import('./expressions/collocations_communication').then((m) => m.COLLOCATIONS_COMMUNICATION),
+    import('./expressions/collocations_mastery').then((m) => m.COLLOCATIONS_MASTERY),
+    import('./expressions/collocations_spectrum_a').then((m) => m.COLLOCATIONS_SPECTRUM_A),
+    import('./expressions/collocations_spectrum_b').then((m) => m.COLLOCATIONS_SPECTRUM_B),
+    import('./expressions/collocations_core_boost').then((m) => m.COLLOCATIONS_CORE_BOOST),
+    import('./expressions/collocations_final_tier').then((m) => m.COLLOCATIONS_FINAL_TIER),
+  ]);
+  return packs.flat();
+}
+
+export async function loadExpressionGroups(): Promise<ExpressionFunctionGroup[]> {
+  return import('./expressions/functionGroups').then((m) => m.EXPRESSION_FUNCTION_GROUPS);
+}
+
+export async function loadExpressionDrills(): Promise<Exercise[]> {
+  return import('./expressions/expressionDrills').then((m) => m.EXPRESSION_DRILLS);
+}
+
 

@@ -31,7 +31,12 @@ import {
   loadIeltsStrategies,
   loadIeltsWriting,
   loadIntegratedSequences,
+  loadCollocations,
+  loadExpressionDrills,
+  loadExpressionGroups,
+  loadIdioms,
   loadLearningResources,
+  loadPhrasalVerbs,
   loadPronunciationLessons,
   loadShadowingSessions,
   loadSpeakingMindsetGuides,
@@ -84,6 +89,11 @@ export async function runValidation(writeReport = false): Promise<number> {
     ieltsStrategies,
     ieltsMocks,
     fullMockComponents,
+    phrasalVerbs,
+    idioms,
+    collocations,
+    expressionGroups,
+    expressionDrills,
   ] = await Promise.all([
     loadAllVocabulary(),
     loadAllGrammar(),
@@ -109,6 +119,11 @@ export async function runValidation(writeReport = false): Promise<number> {
     loadIeltsStrategies(),
     loadIeltsMockManifests(),
     loadIeltsFullMockComponents(),
+    loadPhrasalVerbs(),
+    loadIdioms(),
+    loadCollocations(),
+    loadExpressionGroups(),
+    loadExpressionDrills(),
   ]);
 
   // 1. Vocabulary integrity
@@ -1207,7 +1222,152 @@ export async function runValidation(writeReport = false): Promise<number> {
     searchKeySet.add(sk);
   }
 
-  const m4NewExercises = m4FullMockExercisesCount;
+  // 21. Milestone 4 Batch 4C Multiword Expressions, Collocations, Functional Groups & Drills
+  if (phrasalVerbs.length < 500) {
+    errors.push(`Batch 4C expected >= 500 phrasal verbs, found ${phrasalVerbs.length}`);
+  }
+  if (idioms.length < 400) {
+    errors.push(`Batch 4C expected >= 400 idioms, found ${idioms.length}`);
+  }
+  if (collocations.length < 1200) {
+    errors.push(`Batch 4C expected >= 1,200 collocations, found ${collocations.length}`);
+  }
+  if (expressionGroups.length < 24) {
+    errors.push(`Batch 4C expected >= 24 expression function groups, found ${expressionGroups.length}`);
+  }
+  if (expressionDrills.length < 100) {
+    errors.push(`Batch 4C expected >= 100 expression drills, found ${expressionDrills.length}`);
+  }
+
+  const pvIdSet = new Set<string>();
+  const pvWordSet = new Set<string>();
+  for (const pv of phrasalVerbs) {
+    if (pvIdSet.has(pv.id) || vocabById.has(pv.id)) {
+      errors.push(`Duplicate phrasal verb / lexical ID: ${pv.id}`);
+    }
+    pvIdSet.add(pv.id);
+    const key = pv.word.toLowerCase().trim();
+    if (pvWordSet.has(key)) {
+      errors.push(`Duplicate phrasal verb headword: ${pv.word}`);
+    }
+    pvWordSet.add(key);
+    errors.push(...validateLexicalRecord(pv));
+    if (
+      !pv.separability ||
+      (pv.separability === 'non_applicable' && pv.transitivity !== 'intransitive')
+    ) {
+      errors.push(`Phrasal verb ${pv.id} (${pv.word}) missing valid separability metadata`);
+    }
+    if (!pv.transitivity || pv.transitivity === 'non_applicable') {
+      errors.push(`Phrasal verb ${pv.id} (${pv.word}) missing valid transitivity metadata`);
+    }
+  }
+
+  const idiomIdSet = new Set<string>();
+  const idiomWordSet = new Set<string>();
+  for (const idiom of idioms) {
+    if (idiomIdSet.has(idiom.id) || vocabById.has(idiom.id) || pvIdSet.has(idiom.id)) {
+      errors.push(`Duplicate idiom / lexical ID: ${idiom.id}`);
+    }
+    idiomIdSet.add(idiom.id);
+    const key = idiom.word.toLowerCase().trim();
+    if (idiomWordSet.has(key)) {
+      errors.push(`Duplicate idiom headword: ${idiom.word}`);
+    }
+    idiomWordSet.add(key);
+    errors.push(...validateLexicalRecord(idiom));
+    if (!idiom.register) {
+      errors.push(`Idiom ${idiom.id} (${idiom.word}) missing register metadata`);
+    }
+    if (!idiom.usageRestrictions?.trim() && !idiom.usageNotes?.trim()) {
+      errors.push(`Idiom ${idiom.id} (${idiom.word}) missing usageRestrictions or usageNotes`);
+    }
+  }
+
+  const REQUIRED_COLLOCATION_PATTERNS = [
+    'verb_noun',
+    'adj_noun',
+    'noun_noun',
+    'adv_adj',
+    'verb_adv',
+    'adj_prep',
+    'verb_prep',
+    'noun_prep',
+  ] as const;
+  const collocIdSet = new Set<string>();
+  const collocPhraseSet = new Set<string>();
+  const collocPatternCounts: Record<string, number> = Object.fromEntries(
+    REQUIRED_COLLOCATION_PATTERNS.map((p) => [p, 0])
+  );
+  for (const c of collocations) {
+    if (collocIdSet.has(c.id)) {
+      errors.push(`Duplicate collocation ID: ${c.id}`);
+    }
+    collocIdSet.add(c.id);
+    const pKey = c.phrase.toLowerCase().trim();
+    if (collocPhraseSet.has(pKey)) {
+      errors.push(`Duplicate collocation phrase: ${c.phrase}`);
+    }
+    collocPhraseSet.add(pKey);
+    if (!c.phrase.trim() || !c.meaning.trim() || !c.vietnamese.trim() || !c.example.trim()) {
+      errors.push(`Collocation ${c.id} has empty core fields`);
+    }
+    collocPatternCounts[c.pattern] = (collocPatternCounts[c.pattern] ?? 0) + 1;
+  }
+  for (const pat of REQUIRED_COLLOCATION_PATTERNS) {
+    if ((collocPatternCounts[pat] ?? 0) === 0) {
+      errors.push(`Collocation pattern ${pat} has 0 entries`);
+    }
+  }
+
+  const expGroupIdSet = new Set<string>();
+  for (const grp of expressionGroups) {
+    if (expGroupIdSet.has(grp.id)) {
+      errors.push(`Duplicate expression function group ID: ${grp.id}`);
+    }
+    expGroupIdSet.add(grp.id);
+    if (!grp.communicativeFunction.trim() || !grp.overview.trim()) {
+      errors.push(`Expression function group ${grp.id} missing communicativeFunction or overview`);
+    }
+    if (
+      grp.tiers.basic.length === 0 ||
+      grp.tiers.intermediate.length === 0 ||
+      grp.tiers.advanced.length === 0
+    ) {
+      errors.push(`Expression function group ${grp.id} must populate basic, intermediate, and advanced tiers`);
+    }
+    if (grp.miniDialogue.length < 2) {
+      errors.push(`Expression function group ${grp.id} miniDialogue needs >= 2 turns`);
+    }
+  }
+
+  for (const ex of expressionDrills) {
+    if (exerciseIds.has(ex.id)) {
+      errors.push(`Duplicate expression drill ID: ${ex.id}`);
+    }
+    exerciseIds.add(ex.id);
+    if (!ex.instruction.trim() || !ex.prompt.trim() || !ex.explanation.trim() || !ex.explanationVi.trim()) {
+      errors.push(`Expression drill ${ex.id} missing instruction/prompt/explanation/explanationVi`);
+    }
+    const evalRes = evaluateExerciseAnswer(ex, ex.correctAnswer);
+    if (!evalRes.isCorrect) {
+      errors.push(`Expression drill ${ex.id} failed evaluateExerciseAnswer round-trip`);
+    }
+    if (!ex.relatedKnowledgeId) {
+      errors.push(`Expression drill ${ex.id} missing relatedKnowledgeId`);
+    } else if (
+      !vocabById.has(ex.relatedKnowledgeId) &&
+      !grammarById.has(ex.relatedKnowledgeId) &&
+      !pvIdSet.has(ex.relatedKnowledgeId) &&
+      !idiomIdSet.has(ex.relatedKnowledgeId) &&
+      !collocIdSet.has(ex.relatedKnowledgeId) &&
+      !expGroupIdSet.has(ex.relatedKnowledgeId)
+    ) {
+      errors.push(`Expression drill ${ex.id} has unresolved relatedKnowledgeId: ${ex.relatedKnowledgeId}`);
+    }
+  }
+
+  const m4NewExercises = m4FullMockExercisesCount + expressionDrills.length;
 
   const m3NewExercises =
     m3LessonExercisesCount +
@@ -1290,6 +1450,9 @@ export async function runValidation(writeReport = false): Promise<number> {
   console.log(
     `Milestone 3+4A IELTS Mastery Center: ${ieltsTotalEntries} items (Listening ${ieltsListening.length}, Speaking ${ieltsSpeaking.length}, Reading ${ieltsReading.length} [Ac:${acReadingCount}/GT:${gtReadingCount}], Writing ${ieltsWriting.length}, Ideas ${ieltsIdeaBanks.length}, Strategy ${ieltsStrategies.length}, Mocks ${ieltsMocks.length} [Full40:${fullExamCount}/Mini:${miniMockCount}]) [${m3IeltsExercisesCount + m3StrategyExercisesCount + m4NewExercises} ex]`
   );
+  console.log(
+    `Milestone 4C Multiword Expressions: ${phrasalVerbs.length} phrasal verbs, ${idioms.length} idioms, ${collocations.length} collocations (8 patterns: ${JSON.stringify(collocPatternCounts)}), ${expressionGroups.length} function groups, ${expressionDrills.length} drills`
+  );
   console.log(`Sharded Search Index Entries: ${generatedSearchTotal} (manifest: ${SEARCH_SHARD_MANIFEST.totalEntries})`);
   console.log(`Curated Learning Resources: ${resources.length}`);
   console.log(`Curriculum Matrix Levels: ${matrix.length}`);
@@ -1316,16 +1479,22 @@ Generated automatically by \`npm run validate:content\`.
 
 ## Verified Live Content Counts
 
-| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 + M2 + M3) | Total Verified |
+| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 – M4C) | Total Verified |
 |---|---:|---:|---:|
 | Vocabulary & Lexical Entries | ${SEED_VOCABULARY.length} | ${expandedVocab.length} | ${totalVocab} |
+| Phrasal Verbs (Separable / Transitive Metadata) | 0 | ${phrasalVerbs.length} | ${phrasalVerbs.length} |
+| Idioms & Fixed Expressions (Register + Constraints) | 0 | ${idioms.length} | ${idioms.length} |
+| Collocations (All 8 Syntactic Patterns + L1 Traps) | 0 | ${collocations.length} | ${collocations.length} |
+| Expression Function Groups (3-Tier + Dialogues) | 0 | ${expressionGroups.length} | ${expressionGroups.length} |
+| **Total Lexical + Multiword Catalog Entries** | **${SEED_VOCABULARY.length}** | **${expandedVocab.length + phrasalVerbs.length + idioms.length + collocations.length}** | **${totalVocab + phrasalVerbs.length + idioms.length + collocations.length}** |
 | Grammar Academy Lessons | ${GRAMMAR_TOPICS.length} | ${expandedGrammar.length} | ${totalGrammarTopics} |
 | Thematic Vocabulary Collections | 0 | ${collections.length} | ${collections.length} |
 | Interactive Practice Bank Exercises | 0 | ${expandedExercises.length} | ${expandedExercises.length} |
 | Grammar Academy Mini-Quizzes | ${legacyGrammarQuizzes} | ${grammarQuizCount} | ${legacyGrammarQuizzes + grammarQuizCount} |
 | Milestone 2 Academy Interactive Exercises | 0 | ${m2NewExercises} | ${m2NewExercises} |
 | Milestone 3 Curriculum, Assessment & IELTS Exercises (Newly Authored) | 0 | ${m3NewExercises} | ${m3NewExercises} |
-| Milestone 4A Full 40/40 Mock Listening & Reading Questions | 0 | ${m4NewExercises} | ${m4NewExercises} |
+| Milestone 4A Full 40/40 Mock Listening & Reading Questions | 0 | ${m4FullMockExercisesCount} | ${m4FullMockExercisesCount} |
+| Milestone 4C Expression & Collocation Drills | 0 | ${expressionDrills.length} | ${expressionDrills.length} |
 | IELTS Mastery Center Activities & Banks | 7 | ${ieltsTotalEntries} | ${7 + ieltsTotalEntries} |
 | Sharded Search Index Entries | 0 | ${generatedSearchTotal} | ${generatedSearchTotal} |
 | Core Learning Path Exercises | ${legacyPathExercises} | 0 | ${legacyPathExercises} |
@@ -1399,7 +1568,7 @@ Note: Milestone 3 units additionally link **${m3ReusedRefCount} reused drill ref
 2. **Zero duplicate headwords** (normalized \`word + senseLabel\`) in expanded vocabulary packs.
 3. **Zero duplicate prompts** inside any expanded level exercise bank, within any Listening/Reading/Pronunciation/Writing lesson, or within any Milestone 3 learning-path lesson or assessment.
 4. **100% referential integrity**: every \`vocabularyIds\` reference inside all ${collections.length} thematic collections exists, every \`relatedKnowledgeId\` inside all ${expandedExercises.length} practice exercises resolves, every \`IntegratedSequence\` links valid assets, and every Milestone 3 \`prerequisiteUnitIds\`, \`masteryAssessmentId\`, \`targetVocabIds\`, \`targetGrammarIds\`, \`reusedExerciseRefs\`, and \`linked*Ids\` reference resolves.
-5. **100% evaluator round-trip check**: every expanded quiz, bank, Milestone 2 academy, and Milestone 3 exercise (${expandedExercises.length + grammarQuizCount + m2NewExercises + m3NewExercises} total) passes \`evaluateExerciseAnswer(ex, ex.correctAnswer) === true\`.
+5. **100% evaluator round-trip check**: every expanded quiz, bank, Milestone 2 academy, Milestone 3, and Milestone 4 exercise (${expandedExercises.length + grammarQuizCount + m2NewExercises + m3NewExercises + m4NewExercises} total) passes \`evaluateExerciseAnswer(ex, ex.correctAnswer) === true\`.
 6. **100% valid external resource URLs**: all ${resources.length} resource URLs parse cleanly over HTTPS/HTTP with zero placeholder domains.
 `;
     fs.writeFileSync(reportPath, md, 'utf8');

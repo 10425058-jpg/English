@@ -5,6 +5,7 @@ const SEARCH_HISTORY_KEY = 'english-quest-search-history-v1';
 export type KnowledgeSearchCategory =
   | 'all'
   | 'vocabulary'
+  | 'collocation'
   | 'collection'
   | 'grammar'
   | 'listening'
