@@ -24,6 +24,11 @@ import { loadAssessmentById } from '@content/index';
 import { PipMascot } from '@/components/mascot/PipMascot';
 import { QuestCard, QuestProgressBar } from '@/components/ui/QuestUI';
 import { TactileButton } from '@/components/ui/TactileButton';
+import {
+  emitAssessmentCompletedEvent,
+  emitExerciseAnswered,
+  emitHintRequested,
+} from '@/services/adaptive/eventDispatcher';
 import { playFeedbackTone } from '@/services/speechService';
 import { useQuestStore } from '@/stores/useQuestStore';
 import { ExerciseRenderer } from './ExerciseRenderer';
@@ -97,6 +102,9 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
     Partial<Record<SkillTag, { correct: number; total: number }>>
   >({});
   const [wrongAnswers, setWrongAnswers] = useState<WrongAnswerDetail[]>([]);
+  const [hintUsedIds, setHintUsedIds] = useState<Set<string>>(new Set());
+  const sessionKeyRef = useRef<string>('');
+  const itemStartedAtRef = useRef<number>(0);
   const [productiveText, setProductiveText] = useState('');
   const [rubricChecked, setRubricChecked] = useState<Record<number, boolean>>({});
   const [resultRecord, setResultRecord] = useState<{
@@ -108,8 +116,11 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
   const savedAttemptRef = useRef(false);
 
   useEffect(() => {
-    startedAtRef.current = Date.now();
-  }, []);
+    const now = Date.now();
+    startedAtRef.current = now;
+    itemStartedAtRef.current = now;
+    sessionKeyRef.current = `asmt-${assessment.id}-${now}`;
+  }, [assessment.id]);
 
   const exercises = assessment.exercises;
   const currentExercise = exercises[exIndex];
@@ -156,6 +167,7 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
       productiveSelfCheckDone: productiveSelfChecked,
       durationSeconds,
     });
+    emitAssessmentCompletedEvent(outcome.record);
     setResultRecord(outcome);
     setStep('summary');
   }
@@ -175,6 +187,17 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
     setSkillCounts(updatedSkillCounts);
 
     const userDisplay = Array.isArray(answer) ? answer.join(' ') : answer;
+    emitExerciseAnswered({
+      idempotencyKey: `${sessionKeyRef.current}-ex-${exIndex}-${currentExercise.id}`,
+      exercise: currentExercise,
+      cefrLevel: assessment.cefrLevel,
+      userAnswer: userDisplay,
+      isCorrect: evalRes.isCorrect,
+      hintUsed: hintUsedIds.has(currentExercise.id),
+      responseDurationMs: Math.max(500, Date.now() - itemStartedAtRef.current),
+      sessionId: sessionKeyRef.current,
+    });
+
     if (evalRes.isCorrect) {
       setCorrectCount((c) => c + 1);
       playFeedbackTone('correct', preferences.soundEffects);
@@ -202,6 +225,7 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
 
   function handleContinue() {
     if (exIndex + 1 < exercises.length) {
+      itemStartedAtRef.current = Date.now();
       setExIndex((i) => i + 1);
       setAnswer('');
       setFeedback(null);
@@ -477,6 +501,19 @@ function AssessmentSession({ assessment }: { assessment: StructuredAssessment })
               disabled={Boolean(feedback?.checked)}
               value={answer}
               onChange={setAnswer}
+              onHintRequested={() => {
+                setHintUsedIds((prev) => {
+                  if (prev.has(currentExercise.id)) return prev;
+                  const next = new Set(prev);
+                  next.add(currentExercise.id);
+                  return next;
+                });
+                emitHintRequested({
+                  exercise: currentExercise,
+                  cefrLevel: assessment.cefrLevel,
+                  sessionId: sessionKeyRef.current,
+                });
+              }}
             />
           </QuestCard>
         )}

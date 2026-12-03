@@ -232,7 +232,7 @@ export function SettingsPage() {
           ) : (
             <div className="flex flex-wrap items-center gap-3 rounded-2xl border-2 border-[#FFB8B8] bg-[#FFF4F4] p-3">
               <p className="text-sm font-black text-[#D32F2F]">
-                Are you sure? This permanently erases local XP, lessons, and saved words.
+                Are you sure? This permanently erases local XP, lessons, saved words, and adaptive learning history.
               </p>
               <TactileButton
                 variant="danger"

@@ -4,6 +4,8 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { MotionConfig } from 'motion/react';
 import { AppShell } from '@/components/layout/AppShell';
 import { PipMascot } from '@/components/mascot/PipMascot';
+import { learningEventRepository } from '@/services/adaptive/learningEventRepository';
+import { useAdaptiveStore } from '@/stores/useAdaptiveStore';
 import { useQuestStore } from '@/stores/useQuestStore';
 
 const LearnPage = lazy(() =>
@@ -95,6 +97,11 @@ export function App() {
   useEffect(() => {
     document.documentElement.classList.toggle('reduced-motion', reducedMotion);
   }, [reducedMotion]);
+
+  useEffect(() => {
+    useAdaptiveStore.getState().ensureMigratedFromQuestStore(useQuestStore.getState());
+    void learningEventRepository.hydrateFromIndexedDb();
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>

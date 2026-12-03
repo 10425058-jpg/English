@@ -11,6 +11,7 @@ interface ExerciseRendererProps {
   disabled: boolean;
   value: string | string[];
   onChange: (next: string | string[]) => void;
+  onHintRequested?: () => void;
 }
 
 export function ExerciseRenderer({
@@ -20,6 +21,7 @@ export function ExerciseRenderer({
   disabled,
   value,
   onChange,
+  onHintRequested,
 }: ExerciseRendererProps) {
   const [showHint, setShowHint] = useState(false);
   const [audioStatus, setAudioStatus] = useState<string | null>(null);
@@ -168,7 +170,10 @@ export function ExerciseRenderer({
         {exercise.hint && (
           <button
             type="button"
-            onClick={() => setShowHint((h) => !h)}
+            onClick={() => {
+              if (!showHint) onHintRequested?.();
+              setShowHint((h) => !h);
+            }}
             className="inline-flex items-center gap-1 text-xs font-extrabold text-[#1CB0F6] hover:underline"
           >
             <HelpCircle className="h-4 w-4" />

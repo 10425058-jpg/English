@@ -25,6 +25,11 @@ import { TactileButton } from '@/components/ui/TactileButton';
 import { QuestCard, QuestProgressBar } from '@/components/ui/QuestUI';
 import { ExerciseRenderer } from '@/features/learning/ExerciseRenderer';
 import { getLessonById } from '@/services/curriculumService';
+import {
+  emitExerciseAnswered,
+  emitHintRequested,
+  emitLessonCompletedEvent,
+} from '@/services/adaptive/eventDispatcher';
 import { createAttemptKey, currentEpochMs } from '@/services/idempotency';
 import { playFeedbackTone } from '@/services/speechService';
 import { useQuestStore } from '@/stores/useQuestStore';
@@ -84,6 +89,7 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
 
   const attemptIdRef = useRef<string>('');
   const startedAtRef = useRef<number>(0);
+  const itemStartedAtRef = useRef<number>(0);
 
   const initialExercises = lesson.exercises;
 
@@ -101,6 +107,7 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
   } | null>(null);
   const [firstPassCorrect, setFirstPassCorrect] = useState(0);
   const [attemptedIds, setAttemptedIds] = useState<Set<string>>(new Set());
+  const [hintUsedIds, setHintUsedIds] = useState<Set<string>>(new Set());
   const [briefingOpen, setBriefingOpen] = useState(false);
   const [completionSummary, setCompletionSummary] = useState<{
     awardedXp: number;
@@ -110,7 +117,9 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
 
   useEffect(() => {
     attemptIdRef.current = createAttemptKey('attempt', lesson.id);
-    startedAtRef.current = currentEpochMs();
+    const now = currentEpochMs();
+    startedAtRef.current = now;
+    itemStartedAtRef.current = now;
   }, [lesson.id]);
 
   const currentExercise = queue[currentIndex];
@@ -129,6 +138,19 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
     const nextAttempted = new Set(attemptedIds);
     nextAttempted.add(currentExercise.id);
     setAttemptedIds(nextAttempted);
+    const answerDisplay = Array.isArray(answer) ? answer.join(' ') : answer;
+
+    emitExerciseAnswered({
+      idempotencyKey: `${attemptIdRef.current}-idx-${currentIndex}-${currentExercise.id}`,
+      exercise: currentExercise,
+      cefrLevel: unit.cefrLevel,
+      userAnswer: answerDisplay,
+      isCorrect: result.isCorrect,
+      hintUsed: hintUsedIds.has(currentExercise.id),
+      responseDurationMs: Math.max(500, currentEpochMs() - (itemStartedAtRef.current || startedAtRef.current)),
+      sessionId: attemptIdRef.current,
+      lessonGrammarIds: lesson.targetGrammarIds ?? unit.targetGrammarIds,
+    });
 
     if (result.isCorrect) {
       if (firstTry) {
@@ -143,7 +165,7 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
         skill: currentExercise.skills[0] ?? 'vocabulary',
         cefrLevel: unit.cefrLevel,
         prompt: currentExercise.prompt,
-        userAnswer: Array.isArray(answer) ? answer.join(' ') : answer,
+        userAnswer: answerDisplay,
         expectedAnswer: result.expectedDisplay,
         explanation: currentExercise.explanation,
         explanationVi: currentExercise.explanationVi,
@@ -162,8 +184,9 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
     if (nextIdx >= queue.length) {
       const durationSeconds = Math.max(20, Math.round((currentEpochMs() - startedAtRef.current) / 1000));
       const accuracy = Math.round((firstPassCorrect / lesson.exercises.length) * 100);
+      const attemptKey = attemptIdRef.current || createAttemptKey('attempt', lesson.id);
       const { awardedXp } = completeLessonAttempt({
-        idempotencyKey: attemptIdRef.current || createAttemptKey('attempt', lesson.id),
+        idempotencyKey: attemptKey,
         lessonId: lesson.id,
         unitId: unit.id,
         accuracy,
@@ -173,6 +196,15 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
         cefrLevel: lesson.cefrLevel,
         correctExercises: firstPassCorrect,
         totalExercises: lesson.exercises.length,
+      });
+      emitLessonCompletedEvent({
+        idempotencyKey: `${attemptKey}-done`,
+        lessonId: lesson.id,
+        cefrLevel: unit.cefrLevel,
+        skills: lesson.skills,
+        accuracyPercent: accuracy,
+        durationSeconds,
+        grammarIds: lesson.targetGrammarIds ?? unit.targetGrammarIds,
       });
       playFeedbackTone('celebrate', preferences.soundEffects);
       setCompletionSummary({ awardedXp, accuracy, durationSeconds });
@@ -188,6 +220,7 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
       startedAt: new Date(startedAtRef.current).toISOString(),
     });
 
+    itemStartedAtRef.current = currentEpochMs();
     setCurrentIndex(nextIdx);
     setAnswer('');
     setFeedback(null);
@@ -390,6 +423,19 @@ function LessonSession({ found }: { found: { unit: Unit; lesson: Lesson } }) {
             disabled={Boolean(feedback?.checked)}
             value={answer}
             onChange={setAnswer}
+            onHintRequested={() => {
+              setHintUsedIds((prev) => {
+                if (prev.has(currentExercise.id)) return prev;
+                const next = new Set(prev);
+                next.add(currentExercise.id);
+                return next;
+              });
+              emitHintRequested({
+                exercise: currentExercise,
+                cefrLevel: unit.cefrLevel,
+                sessionId: attemptIdRef.current,
+              });
+            }}
           />
         )}
       </main>

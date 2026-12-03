@@ -36,6 +36,9 @@ import {
 } from '@english-quest/shared';
 import { SEED_VOCABULARY } from '@/data/vocabularySeed';
 import { ACHIEVEMENTS_CATALOG } from '@/data/gamificationData';
+import { emitSkillPracticeEvent, emitVocabReviewed } from '@/services/adaptive/eventDispatcher';
+import { learningEventRepository } from '@/services/adaptive/learningEventRepository';
+import { useAdaptiveStore } from './useAdaptiveStore';
 
 export interface InProgressLessonState {
   lessonId: string;
@@ -601,6 +604,17 @@ export const useQuestStore = create<QuestStoreState>()(
         };
         nextState.achievementsUnlocked = evaluateUnlockedAchievements(nextState);
         set(nextState);
+
+        const vocabMeta =
+          state.customVocabulary.find((w) => w.id === vocabularyId) ??
+          SEED_VOCABULARY.find((w) => w.id === vocabularyId);
+        emitVocabReviewed({
+          vocabularyId,
+          word: vocabMeta?.word ?? vocabularyId,
+          cefrLevel: vocabMeta?.cefrLevel,
+          quality,
+          timestamp: nowIso,
+        });
       },
 
       recordListeningSession: (record) => {
@@ -618,6 +632,15 @@ export const useQuestStore = create<QuestStoreState>()(
           };
           nextState.achievementsUnlocked = evaluateUnlockedAchievements(nextState);
           return nextState;
+        });
+        const hasObjective = record.totalCount > 0;
+        emitSkillPracticeEvent({
+          type: 'listening_completed',
+          contentId: record.contentId,
+          skill: 'listening',
+          cefrLevel: record.cefrLevel,
+          assessmentSource: hasObjective ? 'objective_auto' : 'engagement_only',
+          isCorrect: hasObjective ? record.correctCount / record.totalCount >= 0.7 : undefined,
         });
       },
 
@@ -637,6 +660,16 @@ export const useQuestStore = create<QuestStoreState>()(
           nextState.achievementsUnlocked = evaluateUnlockedAchievements(nextState);
           return nextState;
         });
+        const hasObjective = record.totalCount > 0;
+        emitSkillPracticeEvent({
+          type: 'reading_completed',
+          contentId: record.passageId,
+          skill: 'reading',
+          cefrLevel: record.cefrLevel,
+          assessmentSource: hasObjective ? 'objective_auto' : 'engagement_only',
+          isCorrect: hasObjective ? record.correctCount / record.totalCount >= 0.7 : undefined,
+          minutes: Math.max(1, Math.round(record.readingSeconds / 60)),
+        });
       },
 
       recordSpeakingSession: (record) => {
@@ -654,6 +687,15 @@ export const useQuestStore = create<QuestStoreState>()(
           };
           nextState.achievementsUnlocked = evaluateUnlockedAchievements(nextState);
           return nextState;
+        });
+        // Unverified spoken duration/recording never fabricates objective pronunciation/speaking mastery
+        emitSkillPracticeEvent({
+          type: 'speaking_recorded',
+          contentId: record.promptId,
+          skill: 'speaking',
+          cefrLevel: record.cefrLevel,
+          assessmentSource: 'engagement_only',
+          minutes: Math.max(1, Math.round(record.durationSeconds / 60)),
         });
       },
 
@@ -681,6 +723,15 @@ export const useQuestStore = create<QuestStoreState>()(
           };
           nextState.achievementsUnlocked = evaluateUnlockedAchievements(nextState);
           return nextState;
+        });
+        // Local heuristic mechanical check never fabricates objective writing mastery or IELTS band
+        emitSkillPracticeEvent({
+          type: 'writing_submitted',
+          contentId: submission.promptId,
+          skill: 'writing',
+          cefrLevel: submission.cefrLevel,
+          assessmentSource: 'engagement_only',
+          minutes: Math.max(1, Math.round(submission.durationSeconds / 60)),
         });
       },
 
@@ -975,6 +1026,7 @@ export const useQuestStore = create<QuestStoreState>()(
 
       exportBackupJson: () => {
         const state = get();
+        const adaptiveState = useAdaptiveStore.getState();
         return JSON.stringify(
           {
             schema: 'english-quest-backup-v1',
@@ -1011,6 +1063,17 @@ export const useQuestStore = create<QuestStoreState>()(
               bookmarkedContentIds: state.bookmarkedContentIds ?? [],
               completedAcademyIds: state.completedAcademyIds ?? [],
               achievementsUnlocked: state.achievementsUnlocked,
+              adaptive: {
+                schemaVersion: adaptiveState.schemaVersion,
+                profile: adaptiveState.profile,
+                masteryByKc: adaptiveState.masteryByKc,
+                extendedReviews: adaptiveState.extendedReviews,
+                adaptiveMistakes: adaptiveState.adaptiveMistakes,
+                dailyPlan: adaptiveState.dailyPlan,
+                weeklyPlan: adaptiveState.weeklyPlan,
+                rejectedRecommendationIds: adaptiveState.rejectedRecommendationIds,
+                events: learningEventRepository.exportEvents(),
+              },
             },
           },
           null,
@@ -1020,14 +1083,47 @@ export const useQuestStore = create<QuestStoreState>()(
 
       importBackupJson: (rawJson) => {
         try {
-          const parsed = JSON.parse(rawJson) as { schema?: string; data?: Partial<QuestStoreState> };
+          const parsed = JSON.parse(rawJson) as {
+            schema?: string;
+            data?: Partial<QuestStoreState> & {
+              adaptive?: {
+                schemaVersion?: number;
+                profile?: ReturnType<typeof useAdaptiveStore.getState>['profile'];
+                masteryByKc?: ReturnType<typeof useAdaptiveStore.getState>['masteryByKc'];
+                extendedReviews?: ReturnType<typeof useAdaptiveStore.getState>['extendedReviews'];
+                adaptiveMistakes?: ReturnType<typeof useAdaptiveStore.getState>['adaptiveMistakes'];
+                dailyPlan?: ReturnType<typeof useAdaptiveStore.getState>['dailyPlan'];
+                weeklyPlan?: ReturnType<typeof useAdaptiveStore.getState>['weeklyPlan'];
+                rejectedRecommendationIds?: string[];
+                events?: ReturnType<typeof learningEventRepository.exportEvents>;
+              };
+            };
+          };
           if (parsed?.schema !== 'english-quest-backup-v1' || !parsed.data) {
             return { ok: false, error: 'Unsupported backup format.' };
           }
+          const { adaptive: adaptiveBackup, ...questData } = parsed.data;
           set((state) => ({
             ...state,
-            ...parsed.data,
+            ...questData,
           }));
+          if (adaptiveBackup) {
+            if (Array.isArray(adaptiveBackup.events)) {
+              learningEventRepository.importEvents(adaptiveBackup.events);
+            }
+            useAdaptiveStore.setState((prev) => ({
+              ...prev,
+              ...(adaptiveBackup.profile ? { profile: adaptiveBackup.profile } : {}),
+              ...(adaptiveBackup.masteryByKc ? { masteryByKc: adaptiveBackup.masteryByKc } : {}),
+              ...(adaptiveBackup.extendedReviews ? { extendedReviews: adaptiveBackup.extendedReviews } : {}),
+              ...(adaptiveBackup.adaptiveMistakes ? { adaptiveMistakes: adaptiveBackup.adaptiveMistakes } : {}),
+              ...(adaptiveBackup.dailyPlan !== undefined ? { dailyPlan: adaptiveBackup.dailyPlan } : {}),
+              ...(adaptiveBackup.weeklyPlan !== undefined ? { weeklyPlan: adaptiveBackup.weeklyPlan } : {}),
+              ...(adaptiveBackup.rejectedRecommendationIds
+                ? { rejectedRecommendationIds: adaptiveBackup.rejectedRecommendationIds }
+                : {}),
+            }));
+          }
           return { ok: true };
         } catch {
           return { ok: false, error: 'Invalid JSON file.' };
@@ -1053,6 +1149,7 @@ export const useQuestStore = create<QuestStoreState>()(
 
       resetAllProgress: () => {
         set(createInitialDataState());
+        useAdaptiveStore.getState().resetAdaptiveState();
       },
     }),
     {
