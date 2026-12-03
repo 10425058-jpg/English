@@ -13,7 +13,14 @@ import {
   loadAllSpeaking,
   loadAllVocabulary,
   loadAllWriting,
+  loadCollocations,
+  loadConfusedWords,
   loadCurriculumMatrix,
+  loadExpressionDrills,
+  loadExpressionGroups,
+  loadGrammarComparisons,
+  loadIdioms,
+  loadIeltsFullMockComponents,
   loadIeltsIdeaBanks,
   loadIeltsListening,
   loadIeltsMockManifests,
@@ -23,12 +30,17 @@ import {
   loadIeltsWriting,
   loadIntegratedSequences,
   loadLearningResources,
+  loadPhrasalVerbs,
   loadPronunciationLessons,
+  loadRegisterTransfers,
   loadShadowingSessions,
   loadSpeakingMindsetGuides,
   loadThematicCollections,
   loadThinkInEnglish,
+  loadWordFamilies,
 } from '@content/index';
+import { SEARCH_SHARD_MANIFEST } from '@content/search/manifest';
+import { loadAllSearchShards, searchEntriesSync } from '@/services/knowledgeSearch';
 import { SEED_VOCABULARY } from '@/data/vocabularySeed';
 import { GRAMMAR_TOPICS } from '@/data/grammarTopics';
 import { LISTENING_LAB_TRACKS } from '@/data/listeningLabData';
@@ -37,9 +49,9 @@ import { SPEAKING_LAB_ACTIVITIES } from '@/data/speakingLabData';
 import { WRITING_LAB_PROMPTS } from '@/data/writingPromptsData';
 
 describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
-  it('loads 1,400+ curated unique vocabulary entries distributed cleanly across A1–C2', async () => {
+  it('loads 6,000+ curated unique vocabulary entries distributed cleanly across A1–C2', async () => {
     const vocab = await loadAllVocabulary();
-    expect(vocab.length).toBeGreaterThanOrEqual(1200);
+    expect(vocab.length).toBeGreaterThanOrEqual(5000);
 
     const ids = new Set<string>(SEED_VOCABULARY.map((v) => v.id));
     const keys = new Set<string>();
@@ -57,13 +69,13 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     }
 
     for (const lvl of CEFR_LEVELS) {
-      expect(counts[lvl]).toBeGreaterThanOrEqual(200);
+      expect(counts[lvl]).toBeGreaterThanOrEqual(450);
     }
   });
 
-  it('loads 48 deep Grammar Academy lessons across A1–C2 (8 per level)', async () => {
+  it('loads 156 deep Grammar Academy lessons across A1–C2 (26 per level)', async () => {
     const grammar = await loadAllGrammar();
-    expect(grammar.length).toBe(48);
+    expect(grammar.length).toBe(156);
 
     const ids = new Set<string>(GRAMMAR_TOPICS.map((g) => g.id));
     for (const topic of grammar) {
@@ -90,7 +102,7 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
       loadCurriculumMatrix(),
     ]);
 
-    expect(collections.length).toBe(30);
+    expect(collections.length).toBe(80);
     expect(exercises.length).toBe(600);
     expect(resources.length).toBeGreaterThanOrEqual(30);
     expect(matrix.length).toBe(6);
@@ -427,10 +439,12 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     expect(ieltsExIds.size).toBe(600);
   });
 
-  it('Milestone 3 Batch 3C validates 60 IELTS Strategy Lessons (120 ex) and 12 Complete 4-Skill Mock Exams', async () => {
-    const [strategies, manifests] = await Promise.all([
+  it('Milestone 3 Batch 3C + Milestone 4 Batch 4A validate 60 Strategy Lessons, 2 Full 40/40 Mocks, 12 Mini-Mocks, and Sharded Search', async () => {
+    const [strategies, manifests, fullComponents, searchShards] = await Promise.all([
       loadIeltsStrategies(),
       loadIeltsMockManifests(),
+      loadIeltsFullMockComponents(),
+      loadAllSearchShards(),
     ]);
 
     expect(strategies).toHaveLength(60);
@@ -450,20 +464,133 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     }
     expect(stratExIds.size).toBe(120);
 
-    expect(manifests).toHaveLength(12);
-    expect(manifests.filter((m) => m.pathway === 'academic')).toHaveLength(8);
-    expect(manifests.filter((m) => m.pathway === 'general_training')).toHaveLength(4);
+    // 14 total mock manifests: 2 complete 40L+40R exams + 12 practice mini-mocks (8L+15R)
+    expect(manifests).toHaveLength(14);
+    expect(manifests.filter((m) => m.examFormat === 'full_exam')).toHaveLength(2);
+    expect(manifests.filter((m) => m.examFormat === 'practice_mini')).toHaveLength(12);
+    expect(manifests.filter((m) => m.pathway === 'academic')).toHaveLength(9);
+    expect(manifests.filter((m) => m.pathway === 'general_training')).toHaveLength(5);
 
-    const acMock = await assembleIeltsMockExamById('ielts-mock-ac-01');
-    expect(acMock?.listeningParts).toHaveLength(4);
-    expect(acMock?.readingPassages).toHaveLength(3);
-    expect(acMock?.writingTask1.visualSpec).toBeDefined();
-    expect(acMock?.speakingParts).toHaveLength(3);
+    const fullAc = await assembleIeltsMockExamById('ielts-mock-full-ac-01');
+    expect(fullAc?.manifest.examFormat).toBe('full_exam');
+    expect(fullAc?.listeningParts).toHaveLength(4);
+    expect(fullAc?.listeningParts.reduce((s, p) => s + p.exercises.length, 0)).toBe(40);
+    expect(fullAc?.readingPassages).toHaveLength(3);
+    expect(fullAc?.readingPassages.reduce((s, p) => s + p.exercises.length, 0)).toBe(40);
+    expect(fullAc?.writingTask1.visualSpec).toBeDefined();
+    expect(fullAc?.speakingParts).toHaveLength(3);
 
-    const gtMock = await assembleIeltsMockExamById('ielts-mock-gt-01');
-    expect(gtMock?.listeningParts).toHaveLength(4);
-    expect(gtMock?.readingPassages).toHaveLength(3);
-    expect(gtMock?.writingTask1.taskType).toBe('task_1_gt');
-    expect(gtMock?.speakingParts).toHaveLength(3);
+    const fullGt = await assembleIeltsMockExamById('ielts-mock-full-gt-01');
+    expect(fullGt?.manifest.examFormat).toBe('full_exam');
+    expect(fullGt?.listeningParts.reduce((s, p) => s + p.exercises.length, 0)).toBe(40);
+    expect(fullGt?.readingPassages.reduce((s, p) => s + p.exercises.length, 0)).toBe(40);
+    expect(fullGt?.writingTask1.taskType).toBe('task_1_gt');
+
+    const fullExList = [
+      ...fullComponents.fullAcListening.flatMap((p) => p.exercises),
+      ...fullComponents.fullAcReading.flatMap((p) => p.exercises),
+      ...fullComponents.fullGtListening.flatMap((p) => p.exercises),
+      ...fullComponents.fullGtReading.flatMap((p) => p.exercises),
+    ];
+    expect(fullExList).toHaveLength(160);
+    for (const ex of fullExList) {
+      expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+    }
+
+    const miniAc = await assembleIeltsMockExamById('ielts-mock-ac-01');
+    expect(miniAc?.manifest.examFormat).toBe('practice_mini');
+    expect(miniAc?.listeningParts.reduce((s, p) => s + p.exercises.length, 0)).toBe(8);
+    expect(miniAc?.readingPassages.reduce((s, p) => s + p.exercises.length, 0)).toBe(15);
+
+    expect(searchShards.length).toBe(SEARCH_SHARD_MANIFEST.totalEntries);
+    expect(searchShards.length).toBeGreaterThanOrEqual(10000);
+    expect(searchEntriesSync(searchShards, 'ubiquitous').some((h) => h.entry.title === 'ubiquitous')).toBe(true);
+    expect(searchEntriesSync(searchShards, 'bite the bullet').some((h) => h.entry.kind === 'vocabulary')).toBe(true);
+    expect(searchEntriesSync(searchShards, 'conduct empirical research').some((h) => h.entry.kind === 'collocation')).toBe(true);
+  });
+
+  it('loads Milestone 4 Batch 4C Multiword Expressions, Collocations (8 patterns), Functions & Drills cleanly', async () => {
+    const [vocab, phrasalVerbs, idioms, collocations, groups, drills] = await Promise.all([
+      loadAllVocabulary(),
+      loadPhrasalVerbs(),
+      loadIdioms(),
+      loadCollocations(),
+      loadExpressionGroups(),
+      loadExpressionDrills(),
+    ]);
+
+    expect(phrasalVerbs.length).toBeGreaterThanOrEqual(500);
+    expect(idioms.length).toBeGreaterThanOrEqual(400);
+    expect(collocations.length).toBeGreaterThanOrEqual(1200);
+    expect(groups.length).toBeGreaterThanOrEqual(24);
+    expect(drills.length).toBeGreaterThanOrEqual(100);
+
+    const patterns = new Set(collocations.map((c) => c.pattern));
+    expect(patterns.size).toBe(8);
+
+    const knowledgeIds = new Set([
+      ...vocab.map((v) => v.id),
+      ...phrasalVerbs.map((v) => v.id),
+      ...idioms.map((v) => v.id),
+      ...collocations.map((c) => c.id),
+      ...groups.map((g) => g.id),
+    ]);
+
+    const drillIds = new Set<string>();
+    for (const ex of drills) {
+      expect(drillIds.has(ex.id)).toBe(false);
+      drillIds.add(ex.id);
+      if (ex.options && !Array.isArray(ex.correctAnswer)) {
+        expect(ex.options).toContain(ex.correctAnswer);
+      }
+      expect(knowledgeIds.has(ex.relatedKnowledgeId ?? '')).toBe(true);
+      expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+    }
+  });
+
+  it('loads Milestone 4 Batch 4D Word Families, Confused Words, Register Transfers & Grammar Comparisons cleanly', async () => {
+    const [families, confused, registers, comparisons, searchShards] = await Promise.all([
+      loadWordFamilies(),
+      loadConfusedWords(),
+      loadRegisterTransfers(),
+      loadGrammarComparisons(),
+      loadAllSearchShards(),
+    ]);
+
+    expect(families.length).toBeGreaterThanOrEqual(120);
+    expect(confused.length).toBeGreaterThanOrEqual(250);
+    expect(registers.length).toBeGreaterThanOrEqual(40);
+    expect(comparisons.length).toBeGreaterThanOrEqual(48);
+
+    for (const wf of families) {
+      expect(wf.members.length).toBeGreaterThanOrEqual(2);
+      for (const ex of wf.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const cw of confused) {
+      expect(cw.distinctions.length).toBeGreaterThanOrEqual(2);
+      for (const ex of cw.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const reg of registers) {
+      for (const ex of reg.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const cmp of comparisons) {
+      expect(cmp.sideBySide.length).toBeGreaterThanOrEqual(2);
+      for (const ex of cmp.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+
+    expect(
+      searchEntriesSync(searchShards, 'say vs. tell').some((h) => h.entry.kind === 'confused_words')
+    ).toBe(true);
+    expect(
+      searchEntriesSync(searchShards, 'act').some((h) => h.entry.kind === 'word_family')
+    ).toBe(true);
   });
 });

@@ -1,8 +1,9 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Dumbbell, GraduationCap, Layers, XCircle } from 'lucide-react';
+import { CheckCircle2, Dumbbell, GitCompare, GraduationCap, Layers, Sparkles, XCircle } from 'lucide-react';
 import { evaluateExerciseAnswer, type CEFRLevel } from '@english-quest/shared';
-import { CEFR_LEVELS, loadExercisesByLevel, loadGrammarByLevel } from '@content/index';
+import { CEFR_LEVELS, loadAllGrammar, loadExercisesByLevel, loadGrammarByLevel } from '@content/index';
 import { PillBadge, QuestCard } from '@/components/ui/QuestUI';
 import { TactileButton } from '@/components/ui/TactileButton';
 import { ExerciseRenderer } from '@/features/learning/ExerciseRenderer';
@@ -10,19 +11,63 @@ import { GRAMMAR_TOPICS } from '@/data/grammarTopics';
 import { createAttemptKey } from '@/services/idempotency';
 import { playFeedbackTone } from '@/services/speechService';
 import { useQuestStore } from '@/stores/useQuestStore';
+import { ComparisonsAndRegisterSection } from './ComparisonsAndRegisterSection';
 
 type PackSelection = 'CORE' | CEFRLevel;
+type GrammarViewMode = 'lessons' | 'comparisons' | 'register' | 'drills';
+
+const LESSONS_PER_LEVEL = 26;
+const TOTAL_GRAMMAR_TOPICS = GRAMMAR_TOPICS.length + CEFR_LEVELS.length * LESSONS_PER_LEVEL;
 
 export function GrammarPage() {
+  const [searchParams] = useSearchParams();
+  const q = searchParams.get('q') ?? '';
+  const tabParam = searchParams.get('tab') ?? '';
+  const initialTab: GrammarViewMode =
+    tabParam === 'comparisons' || tabParam === 'register' || tabParam === 'drills'
+      ? tabParam
+      : 'lessons';
+  return <GrammarPageInner key={`${q}|${initialTab}`} initialQuery={q} initialTab={initialTab} />;
+}
+
+function GrammarPageInner({
+  initialQuery,
+  initialTab,
+}: {
+  initialQuery: string;
+  initialTab: GrammarViewMode;
+}) {
   const preferences = useQuestStore((s) => s.preferences);
   const grammarQuizPassedIds = useQuestStore((s) => s.grammarQuizPassedIds);
   const recordGrammarQuizPass = useQuestStore((s) => s.recordGrammarQuizPass);
   const awardActivityXp = useQuestStore((s) => s.awardActivityXp);
   const recordMistake = useQuestStore((s) => s.recordMistake);
 
-  const [viewMode, setViewMode] = useState<'lessons' | 'drills'>('lessons');
+  const normQ = initialQuery.trim().toLowerCase();
+  const coreHit = normQ
+    ? GRAMMAR_TOPICS.find((t) => t.title.toLowerCase().includes(normQ))
+    : undefined;
+
+  const [viewMode, setViewMode] = useState<GrammarViewMode>(initialTab);
   const [pack, setPack] = useState<PackSelection>('CORE');
-  const [selectedId, setSelectedId] = useState(GRAMMAR_TOPICS[0].id);
+  const [selectedId, setSelectedId] = useState(coreHit?.id ?? GRAMMAR_TOPICS[0].id);
+
+  useEffect(() => {
+    if (!normQ || coreHit || initialTab !== 'lessons') return;
+    let active = true;
+    void loadAllGrammar().then((all) => {
+      if (!active) return;
+      const hit = all.find((t) => t.title.toLowerCase().includes(normQ));
+      if (hit) {
+        setPack(hit.cefrLevel);
+        setSelectedId(hit.id);
+        setViewMode('lessons');
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, [normQ, coreHit, initialTab]);
   const [answers, setAnswers] = useState<Record<string, string | string[]>>({});
   const [checked, setChecked] = useState(false);
 
@@ -156,12 +201,14 @@ export function GrammarPage() {
           </PillBadge>
           <h1 className="mt-2 text-2xl font-black sm:text-3xl">Master Structures From A1 to C2</h1>
           <p className="mt-1 text-sm font-semibold text-[#666666]">
-            55 grammar guides (7 core + 48 deep CEFR lessons) and 600 interactive vocab &amp; grammar drills.
+            {TOTAL_GRAMMAR_TOPICS} grammar guides (7 core + 156 deep CEFR lessons), 76 contrastive comparisons, 83 register ladders &amp; 600 interactive drills.
           </p>
         </div>
         <div className="rounded-2xl border-2 border-[#E5E5E5] bg-[#F7F8FA] px-4 py-2 text-right">
           <p className="text-xs font-extrabold uppercase text-[#777777]">Quizzes Passed</p>
-          <p className="text-lg font-black text-[#58CC02]">{grammarQuizPassedIds.length}/55</p>
+          <p className="text-lg font-black text-[#58CC02]">
+            {grammarQuizPassedIds.length}/{TOTAL_GRAMMAR_TOPICS}
+          </p>
         </div>
       </div>
 
@@ -173,7 +220,23 @@ export function GrammarPage() {
           onClick={() => setViewMode('lessons')}
         >
           <Layers className="h-4 w-4" />
-          Academy Lessons (55)
+          Academy Lessons ({TOTAL_GRAMMAR_TOPICS})
+        </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={viewMode === 'comparisons' ? 'secondary' : 'outline'}
+          onClick={() => setViewMode('comparisons')}
+        >
+          <GitCompare className="h-4 w-4" />
+          Contrastive Comparisons (76)
+        </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={viewMode === 'register' ? 'secondary' : 'outline'}
+          onClick={() => setViewMode('register')}
+        >
+          <Sparkles className="h-4 w-4" />
+          Register Shifts (83)
         </TactileButton>
         <TactileButton
           size="sm"
@@ -197,7 +260,7 @@ export function GrammarPage() {
                   : 'border-[#E5E5E5] bg-white text-[#555555]'
               }`}
             >
-              Core (7)
+              Core ({GRAMMAR_TOPICS.length})
             </button>
             {CEFR_LEVELS.map((lvl) => (
               <button
@@ -210,7 +273,7 @@ export function GrammarPage() {
                     : 'border-[#E5E5E5] bg-white text-[#555555]'
                 }`}
               >
-                {lvl} Academy (8)
+                {lvl} Academy ({pack === lvl && !topicsLoading ? activeTopics.length : LESSONS_PER_LEVEL})
               </button>
             ))}
           </div>
@@ -550,6 +613,10 @@ export function GrammarPage() {
             </div>
           )}
         </div>
+      )}
+
+      {(viewMode === 'comparisons' || viewMode === 'register') && (
+        <ComparisonsAndRegisterSection mode={viewMode} initialQuery={initialQuery} />
       )}
     </div>
   );

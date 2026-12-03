@@ -1,9 +1,13 @@
 import type {
   AssembledIELTSMockExam,
   CEFRLevel,
+  CollocationEntry,
+  ConfusedWordsPair,
   ConversationScenario,
   CurriculumMatrixEntry,
   Exercise,
+  ExpressionFunctionGroup,
+  GrammarComparisonItem,
   GrammarTopic,
   IELTSIdeaVocabTopic,
   IELTSListeningActivity,
@@ -19,6 +23,7 @@ import type {
   ListeningContent,
   PronunciationLesson,
   ReadingPassage,
+  RegisterTransformationSet,
   ShadowingSession,
   SpeakingFrameworkGuide,
   SpeakingLesson,
@@ -27,6 +32,7 @@ import type {
   ThinkInEnglishActivity,
   Unit,
   Vocabulary,
+  WordFamilyGroup,
   WritingLesson,
 } from '@english-quest/shared';
 
@@ -41,13 +47,41 @@ const vocabLoaders: Record<CEFRLevel, () => Promise<Vocabulary[]>> = {
   C2: () => import('./vocabulary/c2').then((m) => m.C2_VOCABULARY),
 };
 
+async function mergeGrammarParts(parts: Array<Promise<GrammarTopic[]>>): Promise<GrammarTopic[]> {
+  return (await Promise.all(parts)).flat();
+}
+
 const grammarLoaders: Record<CEFRLevel, () => Promise<GrammarTopic[]>> = {
-  A1: () => import('./grammar/a1').then((m) => m.A1_GRAMMAR_TOPICS),
-  A2: () => import('./grammar/a2').then((m) => m.A2_GRAMMAR_TOPICS),
-  B1: () => import('./grammar/b1').then((m) => m.B1_GRAMMAR_TOPICS),
-  B2: () => import('./grammar/b2').then((m) => m.B2_GRAMMAR_TOPICS),
-  C1: () => import('./grammar/c1').then((m) => m.C1_GRAMMAR_TOPICS),
-  C2: () => import('./grammar/c2').then((m) => m.C2_GRAMMAR_TOPICS),
+  A1: () =>
+    mergeGrammarParts([
+      import('./grammar/a1').then((m) => m.A1_GRAMMAR_TOPICS),
+      import('./grammar/a1_plus').then((m) => m.A1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  A2: () =>
+    mergeGrammarParts([
+      import('./grammar/a2').then((m) => m.A2_GRAMMAR_TOPICS),
+      import('./grammar/a2_plus').then((m) => m.A2_GRAMMAR_TOPICS_PLUS),
+    ]),
+  B1: () =>
+    mergeGrammarParts([
+      import('./grammar/b1').then((m) => m.B1_GRAMMAR_TOPICS),
+      import('./grammar/b1_plus').then((m) => m.B1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  B2: () =>
+    mergeGrammarParts([
+      import('./grammar/b2').then((m) => m.B2_GRAMMAR_TOPICS),
+      import('./grammar/b2_plus').then((m) => m.B2_GRAMMAR_TOPICS_PLUS),
+    ]),
+  C1: () =>
+    mergeGrammarParts([
+      import('./grammar/c1').then((m) => m.C1_GRAMMAR_TOPICS),
+      import('./grammar/c1_plus').then((m) => m.C1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  C2: () =>
+    mergeGrammarParts([
+      import('./grammar/c2').then((m) => m.C2_GRAMMAR_TOPICS),
+      import('./grammar/c2_plus').then((m) => m.C2_GRAMMAR_TOPICS_PLUS),
+    ]),
 };
 
 const exerciseLoaders: Record<CEFRLevel, () => Promise<Exercise[]>> = {
@@ -516,14 +550,40 @@ export async function loadIeltsMockManifests(): Promise<IELTSMockExamManifest[]>
   return import('./ielts/mock_exams').then((m) => m.IELTS_MOCK_EXAMS);
 }
 
+export async function loadIeltsFullMockComponents(): Promise<{
+  fullAcListening: IELTSListeningActivity[];
+  fullAcReading: IELTSReadingPassage[];
+  fullGtListening: IELTSListeningActivity[];
+  fullGtReading: IELTSReadingPassage[];
+}> {
+  const [acMod, gtMod] = await Promise.all([
+    import('./ielts/mock_full_ac'),
+    import('./ielts/mock_full_gt'),
+  ]);
+  return {
+    fullAcListening: acMod.IELTS_FULL_AC_01_LISTENING,
+    fullAcReading: acMod.IELTS_FULL_AC_01_READING,
+    fullGtListening: gtMod.IELTS_FULL_GT_01_LISTENING,
+    fullGtReading: gtMod.IELTS_FULL_GT_01_READING,
+  };
+}
+
 export async function assembleIeltsMockExamById(mockId: string): Promise<AssembledIELTSMockExam | null> {
   const manifests = await loadIeltsMockManifests();
   const manifest = manifests.find((m) => m.id === mockId);
   if (!manifest) return null;
 
   const [listening, reading, writing, speaking] = await Promise.all([
-    loadIeltsListening(),
-    loadIeltsReading(manifest.pathway),
+    manifest.examFormat === 'full_exam'
+      ? manifest.pathway === 'academic'
+        ? import('./ielts/mock_full_ac').then((m) => m.IELTS_FULL_AC_01_LISTENING)
+        : import('./ielts/mock_full_gt').then((m) => m.IELTS_FULL_GT_01_LISTENING)
+      : loadIeltsListening(),
+    manifest.examFormat === 'full_exam'
+      ? manifest.pathway === 'academic'
+        ? import('./ielts/mock_full_ac').then((m) => m.IELTS_FULL_AC_01_READING)
+        : import('./ielts/mock_full_gt').then((m) => m.IELTS_FULL_GT_01_READING)
+      : loadIeltsReading(manifest.pathway),
     loadIeltsWriting(manifest.pathway),
     loadIeltsSpeaking(),
   ]);
@@ -549,4 +609,71 @@ export async function assembleIeltsMockExamById(mockId: string): Promise<Assembl
     speakingParts,
   };
 }
+
+/**
+ * Lazy loaders for Milestone 4 Batch 4C Multiword Expressions, Collocations & Communicative Functions.
+ */
+export async function loadPhrasalVerbs(): Promise<Vocabulary[]> {
+  const [core, adv] = await Promise.all([
+    import('./expressions/phrasalVerbs_core').then((m) => m.PHRASAL_VERBS_CORE),
+    import('./expressions/phrasalVerbs_advanced').then((m) => m.PHRASAL_VERBS_ADVANCED),
+  ]);
+  return [...core, ...adv];
+}
+
+export async function loadIdioms(): Promise<Vocabulary[]> {
+  const [day, nua] = await Promise.all([
+    import('./expressions/idioms_everyday').then((m) => m.IDIOMS_EVERYDAY),
+    import('./expressions/idioms_nuanced').then((m) => m.IDIOMS_NUANCED),
+  ]);
+  return [...day, ...nua];
+}
+
+export async function loadCollocations(): Promise<CollocationEntry[]> {
+  const packs = await Promise.all([
+    import('./expressions/collocations_everyday').then((m) => m.COLLOCATIONS_EVERYDAY),
+    import('./expressions/collocations_academic').then((m) => m.COLLOCATIONS_ACADEMIC),
+    import('./expressions/collocations_business_tech').then((m) => m.COLLOCATIONS_BUSINESS_TECH),
+    import('./expressions/collocations_communication').then((m) => m.COLLOCATIONS_COMMUNICATION),
+    import('./expressions/collocations_mastery').then((m) => m.COLLOCATIONS_MASTERY),
+    import('./expressions/collocations_spectrum_a').then((m) => m.COLLOCATIONS_SPECTRUM_A),
+    import('./expressions/collocations_spectrum_b').then((m) => m.COLLOCATIONS_SPECTRUM_B),
+    import('./expressions/collocations_core_boost').then((m) => m.COLLOCATIONS_CORE_BOOST),
+    import('./expressions/collocations_final_tier').then((m) => m.COLLOCATIONS_FINAL_TIER),
+  ]);
+  return packs.flat();
+}
+
+export async function loadExpressionGroups(): Promise<ExpressionFunctionGroup[]> {
+  return import('./expressions/functionGroups').then((m) => m.EXPRESSION_FUNCTION_GROUPS);
+}
+
+export async function loadExpressionDrills(): Promise<Exercise[]> {
+  return import('./expressions/expressionDrills').then((m) => m.EXPRESSION_DRILLS);
+}
+
+export async function loadWordFamilies(): Promise<WordFamilyGroup[]> {
+  const [partA, partB] = await Promise.all([
+    import('./morphology/wordFamilies_a').then((m) => m.WORD_FAMILIES_A),
+    import('./morphology/wordFamilies_b').then((m) => m.WORD_FAMILIES_B),
+  ]);
+  return [...partA, ...partB];
+}
+
+export async function loadConfusedWords(): Promise<ConfusedWordsPair[]> {
+  const [partA, partB] = await Promise.all([
+    import('./morphology/confusedWords_a').then((m) => m.CONFUSED_WORDS_A),
+    import('./morphology/confusedWords_b').then((m) => m.CONFUSED_WORDS_B),
+  ]);
+  return [...partA, ...partB];
+}
+
+export async function loadRegisterTransfers(): Promise<RegisterTransformationSet[]> {
+  return import('./morphology/registerTransfers').then((m) => m.REGISTER_TRANSFERS);
+}
+
+export async function loadGrammarComparisons(): Promise<GrammarComparisonItem[]> {
+  return import('./grammar/comparisons').then((m) => m.GRAMMAR_COMPARISONS);
+}
+
 

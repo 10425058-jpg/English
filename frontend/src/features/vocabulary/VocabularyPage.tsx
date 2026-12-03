@@ -1,6 +1,31 @@
 import { useMemo, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookText, Eye, FolderHeart, Plus, RotateCw, Search, Sparkles, Volume2 } from 'lucide-react';
+import {
+  BookOpen,
+  BookText,
+  CheckCircle2,
+  Eye,
+  FolderHeart,
+  GitBranch,
+  Headphones,
+  Layers,
+  PenTool,
+  Plus,
+  RotateCw,
+  Search,
+  Sparkles,
+  Volume2,
+} from 'lucide-react';
+import { DictionaryInspectorModal } from './DictionaryInspectorModal';
+import {
+  MorphologyLabSection,
+  type WordBuildingSectionKey,
+} from './MorphologyLabSection';
+import {
+  MultiwordExplorerSection,
+  type ExpressionSectionKey,
+} from './MultiwordExplorerSection';
 import {
   isDueForReview,
   type CEFRLevel,
@@ -17,10 +42,21 @@ import {
 } from '@content/index';
 import { PillBadge, QuestCard } from '@/components/ui/QuestUI';
 import { TactileButton } from '@/components/ui/TactileButton';
+import { normalizeQuery } from '@/services/knowledgeSearch';
 import { speakText } from '@/services/speechService';
 import { getCombinedVocabulary, useQuestStore } from '@/stores/useQuestStore';
 
 type VocabPackKey = 'CORE' | CEFRLevel;
+type FlashcardStudyMode = 'flip' | 'dictation' | 'cloze';
+
+function buildClozeSentence(sentence: string, targetWord: string): { promptText: string; masked: boolean } {
+  const escaped = targetWord.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const exactRegex = new RegExp(`\\b${escaped}[a-z']*\\b`, 'i');
+  if (exactRegex.test(sentence)) {
+    return { promptText: sentence.replace(exactRegex, '_____'), masked: true };
+  }
+  return { promptText: sentence, masked: false };
+}
 
 function toUserVocab(
   list: Vocabulary[],
@@ -42,6 +78,39 @@ function toUserVocab(
 }
 
 export function VocabularyPage() {
+  const [searchParams] = useSearchParams();
+  const initialQ = searchParams.get('q') ?? '';
+  const initialTabParam = searchParams.get('tab') ?? '';
+  const rawSection = searchParams.get('section') ?? '';
+  const initialSectionParam = (rawSection || 'phrasal_verbs') as ExpressionSectionKey;
+  const initialWordSectionParam: WordBuildingSectionKey =
+    rawSection === 'confused'
+      ? 'confused'
+      : rawSection === 'drills'
+        ? 'drills'
+        : 'families';
+  return (
+    <VocabularyPageInner
+      key={`${initialQ}|${initialTabParam}|${rawSection}`}
+      initialQ={initialQ}
+      initialTabParam={initialTabParam}
+      initialSectionParam={initialSectionParam}
+      initialWordSectionParam={initialWordSectionParam}
+    />
+  );
+}
+
+function VocabularyPageInner({
+  initialQ,
+  initialTabParam,
+  initialSectionParam,
+  initialWordSectionParam,
+}: {
+  initialQ: string;
+  initialTabParam: string;
+  initialSectionParam: ExpressionSectionKey;
+  initialWordSectionParam: WordBuildingSectionKey;
+}) {
   const customVocabulary = useQuestStore((s) => s.customVocabulary);
   const vocabularySchedules = useQuestStore((s) => s.vocabularySchedules);
   const preferences = useQuestStore((s) => s.preferences);
@@ -50,7 +119,19 @@ export function VocabularyPage() {
   const awardActivityXp = useQuestStore((s) => s.awardActivityXp);
 
   const [nowIso] = useState(() => new Date().toISOString());
-  const [tab, setTab] = useState<'flashcards' | 'notebook' | 'collections'>('flashcards');
+  const [tab, setTab] = useState<
+    'flashcards' | 'notebook' | 'collections' | 'expressions' | 'word_building'
+  >(
+    initialTabParam === 'expressions'
+      ? 'expressions'
+      : initialTabParam === 'word_building'
+        ? 'word_building'
+        : initialTabParam === 'collections'
+          ? 'collections'
+          : initialQ
+            ? 'notebook'
+            : 'flashcards'
+  );
   const [pack, setPack] = useState<VocabPackKey>('CORE');
   const [activeCollectionDeck, setActiveCollectionDeck] = useState<{
     title: string;
@@ -58,12 +139,15 @@ export function VocabularyPage() {
   } | null>(null);
   const [domainFilter, setDomainFilter] = useState<'ALL' | ThematicCollection['domain']>('ALL');
   const [expandedColId, setExpandedColId] = useState<string | null>(null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(initialQ);
   const [cefrFilter, setCefrFilter] = useState<'ALL' | CEFRLevel>('ALL');
   const [notebookLimit, setNotebookLimit] = useState(40);
   const [flipped, setFlipped] = useState(false);
+  const [flashcardMode, setFlashcardMode] = useState<FlashcardStudyMode>('flip');
   const [recallInput, setRecallInput] = useState('');
+  const [quizChecked, setQuizChecked] = useState<'correct' | 'incorrect' | null>(null);
   const [cardIndex, setCardIndex] = useState(0);
+  const [inspectedEntry, setInspectedEntry] = useState<Vocabulary | null>(null);
 
   // Quick Add Word state
   const [newWord, setNewWord] = useState('');
@@ -92,7 +176,7 @@ export function VocabularyPage() {
   const { data: allExpandedForCollection = [] } = useQuery({
     queryKey: ['vocab-all-for-collection'],
     queryFn: loadAllVocabulary,
-    enabled: activeCollectionDeck !== null,
+    enabled: activeCollectionDeck !== null || (tab === 'notebook' && search.trim().length >= 2),
     staleTime: Infinity,
   });
 
@@ -115,18 +199,23 @@ export function VocabularyPage() {
   const activeCard = studyDeck.length > 0 ? studyDeck[cardIndex % studyDeck.length] : undefined;
 
   const filteredNotebook = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const base = pack === 'CORE' ? coreVocab : toUserVocab(lazyPack, vocabularySchedules, nowIso);
-    return base.filter((item) => {
+    const q = normalizeQuery(search);
+    const expandedPool =
+      pack === 'CORE' && q.length >= 2 && allExpandedForCollection.length > 0
+        ? toUserVocab([...coreVocab, ...allExpandedForCollection], vocabularySchedules, nowIso)
+        : pack === 'CORE'
+          ? coreVocab
+          : toUserVocab(lazyPack, vocabularySchedules, nowIso);
+    return expandedPool.filter((item) => {
       if (cefrFilter !== 'ALL' && item.cefrLevel !== cefrFilter) return false;
       if (!q) return true;
       return (
-        item.word.toLowerCase().includes(q) ||
-        item.definition.toLowerCase().includes(q) ||
-        item.vietnameseTranslation.toLowerCase().includes(q)
+        normalizeQuery(item.word).includes(q) ||
+        normalizeQuery(item.definition).includes(q) ||
+        normalizeQuery(item.vietnameseTranslation).includes(q)
       );
     });
-  }, [pack, coreVocab, lazyPack, vocabularySchedules, nowIso, search, cefrFilter]);
+  }, [pack, coreVocab, allExpandedForCollection, lazyPack, vocabularySchedules, nowIso, search, cefrFilter]);
 
   const visibleNotebook = filteredNotebook.slice(0, notebookLimit);
 
@@ -134,6 +223,32 @@ export function VocabularyPage() {
     if (domainFilter === 'ALL') return collections;
     return collections.filter((c) => c.domain === domainFilter);
   }, [collections, domainFilter]);
+
+  const collectionDomainCounts = useMemo(() => {
+    const counts: Record<ThematicCollection['domain'], number> = {
+      everyday: 0,
+      academic: 0,
+      professional: 0,
+      ielts_advanced: 0,
+    };
+    for (const c of collections) {
+      counts[c.domain] += 1;
+    }
+    return counts;
+  }, [collections]);
+
+  const siblingSenses = useMemo(() => {
+    if (!inspectedEntry) return [];
+    const targetWord = inspectedEntry.word.toLowerCase().trim();
+    const seen = new Set<string>();
+    const combined = [...coreVocab, ...lazyPack, ...allExpandedForCollection];
+    return combined.filter((item) => {
+      if (item.id === inspectedEntry.id || seen.has(item.id)) return false;
+      if (item.word.toLowerCase().trim() !== targetWord) return false;
+      seen.add(item.id);
+      return true;
+    });
+  }, [inspectedEntry, coreVocab, lazyPack, allExpandedForCollection]);
 
   const handleSm2Rate = (quality: SM2Quality) => {
     if (!activeCard) return;
@@ -150,7 +265,22 @@ export function VocabularyPage() {
     });
     setFlipped(false);
     setRecallInput('');
+    setQuizChecked(null);
     setCardIndex((i) => i + 1);
+  };
+
+  const handleModeSwitch = (mode: FlashcardStudyMode) => {
+    setFlashcardMode(mode);
+    setFlipped(false);
+    setRecallInput('');
+    setQuizChecked(null);
+  };
+
+  const handleCheckTypedAnswer = () => {
+    if (!activeCard) return;
+    const isMatch = normalizeQuery(recallInput) === normalizeQuery(activeCard.word);
+    setQuizChecked(isMatch ? 'correct' : 'incorrect');
+    setFlipped(true);
   };
 
   const handleAddCustomWord = (e: React.FormEvent) => {
@@ -188,7 +318,7 @@ export function VocabularyPage() {
           </PillBadge>
           <h1 className="mt-2 text-2xl font-black sm:text-3xl">Build Lasting Word Mastery</h1>
           <p className="mt-1 text-sm font-semibold text-[#666666]">
-            1,440+ curated A1–C2 entries, 30 thematic collections, UK/US IPA, and SM-2 spaced repetition.
+            6,400+ A1–C2 entries, 2,567+ phrasal verbs &amp; collocations, 596 word-building &amp; confused sets, 80 collections.
           </p>
         </div>
         <div className="flex gap-2">
@@ -227,12 +357,28 @@ export function VocabularyPage() {
           onClick={() => setTab('collections')}
         >
           <FolderHeart className="h-4 w-4 shrink-0" />
-          Thematic Collections (30)
+          Thematic Collections ({collections.length || 80})
+        </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={tab === 'expressions' ? 'secondary' : 'outline'}
+          onClick={() => setTab('expressions')}
+        >
+          <Layers className="h-4 w-4 shrink-0" />
+          Expressions &amp; Collocations (2,567)
+        </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={tab === 'word_building' ? 'secondary' : 'outline'}
+          onClick={() => setTab('word_building')}
+        >
+          <GitBranch className="h-4 w-4 shrink-0" />
+          Word-Building &amp; Confused Words (596)
         </TactileButton>
       </div>
 
       {/* Lazy CEFR Pack Selector (Flashcards & Notebook) */}
-      {tab !== 'collections' && (
+      {(tab === 'flashcards' || tab === 'notebook') && (
         <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
@@ -286,52 +432,183 @@ export function VocabularyPage() {
 
       {tab === 'flashcards' && activeCard && (
         <QuestCard className="mx-auto max-w-xl space-y-5 p-6 text-center">
-          <div className="flex items-center justify-between text-xs font-black text-[#777777]">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-black text-[#777777]">
             <span>
               {activeCard.cefrLevel} • {activeCard.category}
               {activeCard.register ? ` • ${activeCard.register}` : ''}
             </span>
-            <span>
-              Mastery Lv.{activeCard.schedule.masteryLevel}/5 • Interval {activeCard.schedule.intervalDays}d
-            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setInspectedEntry(activeCard)}
+                className="inline-flex items-center gap-1 rounded-lg border border-[#BCE7FD] bg-[#F2FAFF] px-2 py-0.5 text-[11px] font-black text-[#0E8BC9]"
+              >
+                <BookOpen className="h-3 w-3" />
+                Dictionary Entry
+              </button>
+              <span>
+                Mastery Lv.{activeCard.schedule.masteryLevel}/5 • {activeCard.schedule.intervalDays}d
+              </span>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap justify-center gap-1.5">
+            {(
+              [
+                ['flip', 'SM-2 Flip Cards', Layers],
+                ['dictation', 'Audio Dictation Check', Headphones],
+                ['cloze', 'Context Cloze', PenTool],
+              ] as const
+            ).map(([modeKey, label, Icon]) => (
+              <button
+                key={modeKey}
+                type="button"
+                onClick={() => handleModeSwitch(modeKey)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1 text-xs font-black ${
+                  flashcardMode === modeKey
+                    ? 'border-[#0E8BC9] bg-[#1CB0F6] text-white'
+                    : 'border-[#E5E5E5] bg-white text-[#555555]'
+                }`}
+              >
+                <Icon className="h-3.5 w-3.5" />
+                {label}
+              </button>
+            ))}
           </div>
 
           <div className="rounded-3xl border-2 border-[#E5E5E5] bg-[#F7F8FA] p-6">
-            <p className="text-3xl font-black text-[#3C3C3C]">{activeCard.word}</p>
-            {activeCard.senseLabel && (
-              <p className="mt-1 text-xs font-extrabold text-[#8E3FD6]">{activeCard.senseLabel}</p>
-            )}
-            <p className="mt-1 text-sm font-bold text-[#777777]">
-              {activeCard.partOfSpeech} • {activeCard.ipa}
-              {activeCard.ipaUs && activeCard.ipaUs !== activeCard.ipa ? ` (US ${activeCard.ipaUs})` : ''}
-            </p>
-            <div className="mt-3 flex justify-center">
-              <TactileButton
-                size="sm"
-                variant="secondary"
-                onClick={() => speakText(activeCard.word, { accent: preferences.preferredAccent })}
-              >
-                <Volume2 className="h-4 w-4" />
-                Listen
-              </TactileButton>
-            </div>
+            {flashcardMode === 'flip' && (
+              <>
+                <p className="text-3xl font-black text-[#3C3C3C]">{activeCard.word}</p>
+                {activeCard.senseLabel && (
+                  <p className="mt-1 text-xs font-extrabold text-[#8E3FD6]">{activeCard.senseLabel}</p>
+                )}
+                <p className="mt-1 text-sm font-bold text-[#777777]">
+                  {activeCard.partOfSpeech} • {activeCard.ipa}
+                  {activeCard.ipaUs && activeCard.ipaUs !== activeCard.ipa ? ` (US ${activeCard.ipaUs})` : ''}
+                </p>
+                <div className="mt-3 flex justify-center">
+                  <TactileButton
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => speakText(activeCard.word, { accent: preferences.preferredAccent })}
+                  >
+                    <Volume2 className="h-4 w-4" />
+                    Listen
+                  </TactileButton>
+                </div>
 
-            {!flipped ? (
-              <div className="mt-5 space-y-3">
-                <input
-                  type="text"
-                  value={recallInput}
-                  onChange={(e) => setRecallInput(e.target.value)}
-                  placeholder="Active recall: type the meaning before flipping..."
-                  className="w-full rounded-xl border-2 border-[#E5E5E5] bg-white px-3.5 py-2.5 text-sm font-bold text-center"
-                />
-                <TactileButton fullWidth onClick={() => setFlipped(true)}>
-                  <Eye className="h-4 w-4" />
-                  Reveal Definition &amp; Examples
-                </TactileButton>
+                {!flipped ? (
+                  <div className="mt-5 space-y-3">
+                    <input
+                      type="text"
+                      value={recallInput}
+                      onChange={(e) => setRecallInput(e.target.value)}
+                      placeholder="Active recall: type the meaning before flipping..."
+                      className="w-full rounded-xl border-2 border-[#E5E5E5] bg-white px-3.5 py-2.5 text-sm font-bold text-center"
+                    />
+                    <TactileButton fullWidth onClick={() => setFlipped(true)}>
+                      <Eye className="h-4 w-4" />
+                      Reveal Definition &amp; Examples
+                    </TactileButton>
+                  </div>
+                ) : null}
+              </>
+            )}
+
+            {flashcardMode === 'dictation' && (
+              <div className="space-y-4">
+                <p className="text-xs font-black uppercase text-[#0E8BC9]">
+                  Listen carefully and spell the target word ({activeCard.partOfSpeech} • {activeCard.ipa})
+                </p>
+                <div className="flex flex-wrap justify-center gap-2">
+                  <TactileButton
+                    size="sm"
+                    variant="secondary"
+                    onClick={() => speakText(activeCard.word, { accent: preferences.preferredAccent })}
+                  >
+                    <Volume2 className="h-4 w-4" />
+                    Play Audio
+                  </TactileButton>
+                  <TactileButton
+                    size="sm"
+                    variant="outline"
+                    onClick={() => speakText(activeCard.exampleSentence, { accent: preferences.preferredAccent })}
+                  >
+                    <Volume2 className="h-4 w-4" />
+                    Play In Context
+                  </TactileButton>
+                </div>
+                {!flipped && (
+                  <div className="space-y-3">
+                    <input
+                      type="text"
+                      value={recallInput}
+                      onChange={(e) => setRecallInput(e.target.value)}
+                      placeholder="Type the exact word you heard..."
+                      className="w-full rounded-xl border-2 border-[#E5E5E5] bg-white px-3.5 py-2.5 text-sm font-bold text-center"
+                    />
+                    <TactileButton fullWidth onClick={handleCheckTypedAnswer}>
+                      <CheckCircle2 className="h-4 w-4" />
+                      Check Dictation &amp; Reveal
+                    </TactileButton>
+                  </div>
+                )}
               </div>
-            ) : (
+            )}
+
+            {flashcardMode === 'cloze' && (
+              <div className="space-y-4">
+                <p className="text-xs font-black uppercase text-[#46A302]">
+                  Complete the sentence with the matching {activeCard.partOfSpeech} ({activeCard.cefrLevel})
+                </p>
+                <div className="rounded-2xl border border-[#E5E5E5] bg-white p-4 text-left space-y-1.5">
+                  <p className="text-sm font-bold text-[#3C3C3C]">
+                    &ldquo;{buildClozeSentence(activeCard.exampleSentence, activeCard.word).promptText}&rdquo;
+                  </p>
+                  <p className="text-xs font-extrabold text-[#46A302]">
+                    Clue: {activeCard.vietnameseTranslation} ({activeCard.word.slice(0, 2)}…)
+                  </p>
+                </div>
+                {!flipped && (
+                  <div className="space-y-3">
+                    <input
+                      type="text"
+                      value={recallInput}
+                      onChange={(e) => setRecallInput(e.target.value)}
+                      placeholder="Type the missing English word..."
+                      className="w-full rounded-xl border-2 border-[#E5E5E5] bg-white px-3.5 py-2.5 text-sm font-bold text-center"
+                    />
+                    <TactileButton fullWidth onClick={handleCheckTypedAnswer}>
+                      <CheckCircle2 className="h-4 w-4" />
+                      Check Context Cloze
+                    </TactileButton>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {flipped && (
               <div className="mt-5 space-y-3 border-t border-[#E5E5E5] pt-4 text-left">
+                {quizChecked && (
+                  <div
+                    className={`rounded-xl px-3 py-2 text-xs font-black ${
+                      quizChecked === 'correct'
+                        ? 'bg-[#E9FCD9] text-[#46A302]'
+                        : 'bg-[#FFF3E0] text-[#B35C00]'
+                    }`}
+                  >
+                    {quizChecked === 'correct'
+                      ? `Spot on! "${activeCard.word}" matched cleanly.`
+                      : `Target word: "${activeCard.word}" (${activeCard.ipa})`}
+                  </div>
+                )}
+                {flashcardMode !== 'flip' && (
+                  <p className="text-xl font-black text-[#3C3C3C]">
+                    {activeCard.word}{' '}
+                    <span className="text-xs font-bold text-[#777777]">{activeCard.ipa}</span>
+                  </p>
+                )}
                 <p className="text-base font-black text-[#3C3C3C]">{activeCard.definition}</p>
                 <p className="text-sm font-extrabold text-[#46A302]">
                   VI: {activeCard.vietnameseTranslation}
@@ -470,14 +747,24 @@ export function VocabularyPage() {
                       {item.ipaUs && item.ipaUs !== item.ipa ? ` (US ${item.ipaUs})` : ''}
                     </p>
                   </div>
-                  <button
-                    type="button"
-                    aria-label={`Pronounce ${item.word}`}
-                    onClick={() => speakText(item.word, { accent: preferences.preferredAccent })}
-                    className="rounded-xl border border-[#BCE7FD] bg-[#F2FAFF] p-2 text-[#0E8BC9]"
-                  >
-                    <Volume2 className="h-4 w-4" />
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      aria-label={`Inspect dictionary entry ${item.word}`}
+                      onClick={() => setInspectedEntry(item)}
+                      className="rounded-xl border border-[#E5E5E5] bg-[#F7F8FA] px-2.5 py-2 text-[11px] font-black text-[#444444]"
+                    >
+                      <BookOpen className="h-3.5 w-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      aria-label={`Pronounce ${item.word}`}
+                      onClick={() => speakText(item.word, { accent: preferences.preferredAccent })}
+                      className="rounded-xl border border-[#BCE7FD] bg-[#F2FAFF] p-2 text-[#0E8BC9]"
+                    >
+                      <Volume2 className="h-4 w-4" />
+                    </button>
+                  </div>
                 </div>
 
                 <p className="text-sm font-bold text-[#3C3C3C]">{item.definition}</p>
@@ -517,11 +804,11 @@ export function VocabularyPage() {
           <div className="flex flex-wrap gap-1.5">
             {(
               [
-                ['ALL', 'All Domains (30)'],
-                ['everyday', 'Everyday (10)'],
-                ['academic', 'Academic (6)'],
-                ['professional', 'Professional (7)'],
-                ['ielts_advanced', 'IELTS & Advanced (7)'],
+                ['ALL', `All Domains (${collections.length || 80})`],
+                ['everyday', `Everyday (${collectionDomainCounts.everyday})`],
+                ['academic', `Academic (${collectionDomainCounts.academic})`],
+                ['professional', `Professional (${collectionDomainCounts.professional})`],
+                ['ielts_advanced', `IELTS & Advanced (${collectionDomainCounts.ielts_advanced})`],
               ] as const
             ).map(([key, label]) => (
               <button
@@ -608,6 +895,37 @@ export function VocabularyPage() {
             </div>
           )}
         </div>
+      )}
+
+      {tab === 'expressions' && (
+        <MultiwordExplorerSection
+          initialSection={initialSectionParam}
+          initialQuery={initialQ}
+          accent={preferences.preferredAccent}
+          speechRate={preferences.speechRate}
+          bilingual={preferences.bilingualExplanations}
+          onInspectVocab={setInspectedEntry}
+        />
+      )}
+
+      {tab === 'word_building' && (
+        <MorphologyLabSection
+          initialSection={initialWordSectionParam}
+          initialQuery={initialQ}
+          accent={preferences.preferredAccent}
+          speechRate={preferences.speechRate}
+          bilingual={preferences.bilingualExplanations}
+        />
+      )}
+
+      {inspectedEntry && (
+        <DictionaryInspectorModal
+          entry={inspectedEntry}
+          siblingSenses={siblingSenses}
+          bilingual={preferences.bilingualExplanations}
+          onSelectEntry={setInspectedEntry}
+          onClose={() => setInspectedEntry(null)}
+        />
       )}
     </div>
   );
