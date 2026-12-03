@@ -22,6 +22,8 @@ const CATEGORIES: Array<{ id: KnowledgeSearchCategory; label: string }> = [
   { id: 'all', label: 'All Knowledge' },
   { id: 'vocabulary', label: 'Vocabulary' },
   { id: 'collocation', label: 'Collocations' },
+  { id: 'word_family', label: 'Word Families' },
+  { id: 'confused_words', label: 'Confused Words' },
   { id: 'collection', label: 'Collections' },
   { id: 'grammar', label: 'Grammar' },
   { id: 'listening', label: 'Listening' },

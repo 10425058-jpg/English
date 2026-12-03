@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Eye,
   FolderHeart,
+  GitBranch,
   Headphones,
   Layers,
   PenTool,
@@ -17,6 +18,10 @@ import {
   Volume2,
 } from 'lucide-react';
 import { DictionaryInspectorModal } from './DictionaryInspectorModal';
+import {
+  MorphologyLabSection,
+  type WordBuildingSectionKey,
+} from './MorphologyLabSection';
 import {
   MultiwordExplorerSection,
   type ExpressionSectionKey,
@@ -76,13 +81,21 @@ export function VocabularyPage() {
   const [searchParams] = useSearchParams();
   const initialQ = searchParams.get('q') ?? '';
   const initialTabParam = searchParams.get('tab') ?? '';
-  const initialSectionParam = (searchParams.get('section') ?? 'phrasal_verbs') as ExpressionSectionKey;
+  const rawSection = searchParams.get('section') ?? '';
+  const initialSectionParam = (rawSection || 'phrasal_verbs') as ExpressionSectionKey;
+  const initialWordSectionParam: WordBuildingSectionKey =
+    rawSection === 'confused'
+      ? 'confused'
+      : rawSection === 'drills'
+        ? 'drills'
+        : 'families';
   return (
     <VocabularyPageInner
-      key={`${initialQ}|${initialTabParam}|${initialSectionParam}`}
+      key={`${initialQ}|${initialTabParam}|${rawSection}`}
       initialQ={initialQ}
       initialTabParam={initialTabParam}
       initialSectionParam={initialSectionParam}
+      initialWordSectionParam={initialWordSectionParam}
     />
   );
 }
@@ -91,10 +104,12 @@ function VocabularyPageInner({
   initialQ,
   initialTabParam,
   initialSectionParam,
+  initialWordSectionParam,
 }: {
   initialQ: string;
   initialTabParam: string;
   initialSectionParam: ExpressionSectionKey;
+  initialWordSectionParam: WordBuildingSectionKey;
 }) {
   const customVocabulary = useQuestStore((s) => s.customVocabulary);
   const vocabularySchedules = useQuestStore((s) => s.vocabularySchedules);
@@ -104,14 +119,18 @@ function VocabularyPageInner({
   const awardActivityXp = useQuestStore((s) => s.awardActivityXp);
 
   const [nowIso] = useState(() => new Date().toISOString());
-  const [tab, setTab] = useState<'flashcards' | 'notebook' | 'collections' | 'expressions'>(
+  const [tab, setTab] = useState<
+    'flashcards' | 'notebook' | 'collections' | 'expressions' | 'word_building'
+  >(
     initialTabParam === 'expressions'
       ? 'expressions'
-      : initialTabParam === 'collections'
-        ? 'collections'
-        : initialQ
-          ? 'notebook'
-          : 'flashcards'
+      : initialTabParam === 'word_building'
+        ? 'word_building'
+        : initialTabParam === 'collections'
+          ? 'collections'
+          : initialQ
+            ? 'notebook'
+            : 'flashcards'
   );
   const [pack, setPack] = useState<VocabPackKey>('CORE');
   const [activeCollectionDeck, setActiveCollectionDeck] = useState<{
@@ -299,7 +318,7 @@ function VocabularyPageInner({
           </PillBadge>
           <h1 className="mt-2 text-2xl font-black sm:text-3xl">Build Lasting Word Mastery</h1>
           <p className="mt-1 text-sm font-semibold text-[#666666]">
-            6,400+ curated A1–C2 entries, 2,567+ phrasal verbs, idioms &amp; collocations, 80 collections &amp; Dictionary Inspector.
+            6,400+ A1–C2 entries, 2,567+ phrasal verbs &amp; collocations, 596 word-building &amp; confused sets, 80 collections.
           </p>
         </div>
         <div className="flex gap-2">
@@ -347,6 +366,14 @@ function VocabularyPageInner({
         >
           <Layers className="h-4 w-4 shrink-0" />
           Expressions &amp; Collocations (2,567)
+        </TactileButton>
+        <TactileButton
+          size="sm"
+          variant={tab === 'word_building' ? 'secondary' : 'outline'}
+          onClick={() => setTab('word_building')}
+        >
+          <GitBranch className="h-4 w-4 shrink-0" />
+          Word-Building &amp; Confused Words (596)
         </TactileButton>
       </div>
 
@@ -878,6 +905,16 @@ function VocabularyPageInner({
           speechRate={preferences.speechRate}
           bilingual={preferences.bilingualExplanations}
           onInspectVocab={setInspectedEntry}
+        />
+      )}
+
+      {tab === 'word_building' && (
+        <MorphologyLabSection
+          initialSection={initialWordSectionParam}
+          initialQuery={initialQ}
+          accent={preferences.preferredAccent}
+          speechRate={preferences.speechRate}
+          bilingual={preferences.bilingualExplanations}
         />
       )}
 

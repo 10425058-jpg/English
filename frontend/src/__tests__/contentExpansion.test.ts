@@ -14,9 +14,11 @@ import {
   loadAllVocabulary,
   loadAllWriting,
   loadCollocations,
+  loadConfusedWords,
   loadCurriculumMatrix,
   loadExpressionDrills,
   loadExpressionGroups,
+  loadGrammarComparisons,
   loadIdioms,
   loadIeltsFullMockComponents,
   loadIeltsIdeaBanks,
@@ -30,10 +32,12 @@ import {
   loadLearningResources,
   loadPhrasalVerbs,
   loadPronunciationLessons,
+  loadRegisterTransfers,
   loadShadowingSessions,
   loadSpeakingMindsetGuides,
   loadThematicCollections,
   loadThinkInEnglish,
+  loadWordFamilies,
 } from '@content/index';
 import { SEARCH_SHARD_MANIFEST } from '@content/search/manifest';
 import { loadAllSearchShards, searchEntriesSync } from '@/services/knowledgeSearch';
@@ -69,9 +73,9 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
     }
   });
 
-  it('loads 48 deep Grammar Academy lessons across A1–C2 (8 per level)', async () => {
+  it('loads 156 deep Grammar Academy lessons across A1–C2 (26 per level)', async () => {
     const grammar = await loadAllGrammar();
-    expect(grammar.length).toBe(48);
+    expect(grammar.length).toBe(156);
 
     const ids = new Set<string>(GRAMMAR_TOPICS.map((g) => g.id));
     for (const topic of grammar) {
@@ -542,5 +546,51 @@ describe('Expanded Milestone 1 Content Integrity & Lazy Modules', () => {
       expect(knowledgeIds.has(ex.relatedKnowledgeId ?? '')).toBe(true);
       expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
     }
+  });
+
+  it('loads Milestone 4 Batch 4D Word Families, Confused Words, Register Transfers & Grammar Comparisons cleanly', async () => {
+    const [families, confused, registers, comparisons, searchShards] = await Promise.all([
+      loadWordFamilies(),
+      loadConfusedWords(),
+      loadRegisterTransfers(),
+      loadGrammarComparisons(),
+      loadAllSearchShards(),
+    ]);
+
+    expect(families.length).toBeGreaterThanOrEqual(120);
+    expect(confused.length).toBeGreaterThanOrEqual(250);
+    expect(registers.length).toBeGreaterThanOrEqual(40);
+    expect(comparisons.length).toBeGreaterThanOrEqual(48);
+
+    for (const wf of families) {
+      expect(wf.members.length).toBeGreaterThanOrEqual(2);
+      for (const ex of wf.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const cw of confused) {
+      expect(cw.distinctions.length).toBeGreaterThanOrEqual(2);
+      for (const ex of cw.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const reg of registers) {
+      for (const ex of reg.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+    for (const cmp of comparisons) {
+      expect(cmp.sideBySide.length).toBeGreaterThanOrEqual(2);
+      for (const ex of cmp.exercises) {
+        expect(evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect).toBe(true);
+      }
+    }
+
+    expect(
+      searchEntriesSync(searchShards, 'say vs. tell').some((h) => h.entry.kind === 'confused_words')
+    ).toBe(true);
+    expect(
+      searchEntriesSync(searchShards, 'act').some((h) => h.entry.kind === 'word_family')
+    ).toBe(true);
   });
 });

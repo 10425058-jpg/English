@@ -111,8 +111,14 @@ test('desktop routes render cleanly, complete an interactive lesson, and persist
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop-vocabulary-collections.png'), fullPage: false });
 
   await page.goto('./#/grammar');
-  await page.getByRole('button', { name: /C1 Academy \(8\)/i }).click();
+  await page.getByRole('button', { name: /C1 Academy \(26\)/i }).click();
   await expect(page.getByRole('heading', { name: /Negative & Restrictive Inversion/i })).toBeVisible();
+  await page.getByRole('button', { name: /Contrastive Comparisons \(76\)/i }).click();
+  await expect(page.getByRole('heading', { name: /Contrastive Grammar Matrices/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Present Simple vs\. Present Continuous/i })).toBeVisible();
+  await page.getByRole('button', { name: /Register Shifts \(83\)/i }).click();
+  await expect(page.getByRole('heading', { name: /Register Transformation Lab/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: /Saying Sorry/i })).toBeVisible();
   await page.getByRole('button', { name: /600 Interactive Drills/i }).click();
   await expect(page.getByText(/Item #1 •/i)).toBeVisible();
   await page.screenshot({ path: path.join(SCREENSHOT_DIR, 'desktop-grammar-drills.png'), fullPage: false });
@@ -235,12 +241,21 @@ test('desktop routes render cleanly, complete an interactive lesson, and persist
   await expect(page.getByText(/hotel/i).first()).toBeVisible();
   await page.getByRole('button', { name: /Close global search/i }).click();
 
-  // Check Milestone 4 Batch 4C Multiword Expressions & Collocations Lab
+  // Check Milestone 4 Batch 4C & 4D Labs
   await page.goto('./#/vocabulary?tab=expressions');
   await expect(page.getByText(/Multiword Expressions & Collocations Lab/i)).toBeVisible();
   await page.getByRole('button', { name: /^Collocations \(/i }).click();
   await expect(page.getByText(/Avoid L1 trap:/i).first()).toBeVisible();
   await page.getByRole('button', { name: /^Drills \(/i }).click();
+  await expect(page.getByText(/Check Answer/i)).toBeVisible();
+
+  await page.goto('./#/vocabulary?tab=word_building');
+  await expect(page.getByRole('heading', { name: /Word-Building & Precision Lab/i })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'act', exact: true })).toBeVisible();
+  await page.getByRole('button', { name: /^Confused Words \(/i }).click();
+  await expect(page.getByText(/Vietnamese Learner Pitfall/i).first()).toBeVisible();
+  await expect(page.getByRole('heading', { name: /say vs\. tell/i })).toBeVisible();
+  await page.getByRole('button', { name: /^Precision Drills \(/i }).click();
   await expect(page.getByText(/Check Answer/i)).toBeVisible();
 
   // Also check Onboarding page

@@ -401,6 +401,20 @@ export interface GrammarComparisonItem {
   exercises: Exercise[];
 }
 
+export interface RegisterTransformationSet {
+  id: string;
+  concept: string;
+  conceptVi: string;
+  cefrRange: [CEFRLevel, CEFRLevel];
+  domain: 'everyday' | 'workplace' | 'academic' | 'policy' | 'media';
+  casual: { expression: string; example: string; toneNote: string };
+  neutral: { expression: string; example: string; toneNote: string };
+  formal: { expression: string; example: string; toneNote: string };
+  academicOrExecutive: { expression: string; example: string; toneNote: string };
+  l1ShiftWarning: string;
+  exercises: Exercise[];
+}
+
 export interface ExpressionFunctionGroup {
   id: string;
   communicativeFunction: string;

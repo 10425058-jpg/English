@@ -10,26 +10,31 @@ Generated automatically by `npm run validate:content`.
 
 ## Verified Live Content Counts
 
-| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 – M4C) | Total Verified |
+| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 – M4D) | Total Verified |
 |---|---:|---:|---:|
 | Vocabulary & Lexical Entries | 24 | 6397 | 6421 |
 | Phrasal Verbs (Separable / Transitive Metadata) | 0 | 805 | 805 |
 | Idioms & Fixed Expressions (Register + Constraints) | 0 | 546 | 546 |
 | Collocations (All 8 Syntactic Patterns + L1 Traps) | 0 | 1216 | 1216 |
 | Expression Function Groups (3-Tier + Dialogues) | 0 | 25 | 25 |
-| **Total Lexical + Multiword Catalog Entries** | **24** | **8964** | **8988** |
-| Grammar Academy Lessons | 7 | 48 | 55 |
+| Word Families (Root + Derivative Networks) | 0 | 292 | 292 |
+| Commonly Confused Words (Contrasts + L1 Traps) | 0 | 304 | 304 |
+| **Total Lexical, Multiword & Precision Entries** | **24** | **9560** | **9584** |
+| Grammar Academy Lessons | 7 | 156 | 163 |
+| Contrastive Grammar Matrices | 0 | 76 | 76 |
+| Register Transformation Ladders | 0 | 83 | 83 |
 | Thematic Vocabulary Collections | 0 | 80 | 80 |
 | Interactive Practice Bank Exercises | 0 | 600 | 600 |
-| Grammar Academy Mini-Quizzes | 8 | 144 | 152 |
+| Grammar Academy Mini-Quizzes | 8 | 468 | 476 |
 | Milestone 2 Academy Interactive Exercises | 0 | 1830 | 1830 |
 | Milestone 3 Curriculum, Assessment & IELTS Exercises (Newly Authored) | 0 | 1608 | 1608 |
 | Milestone 4A Full 40/40 Mock Listening & Reading Questions | 0 | 160 | 160 |
 | Milestone 4C Expression & Collocation Drills | 0 | 122 | 122 |
+| Milestone 4D Word-Building, Confused Words, Register & Comparison Drills | 0 | 1510 | 1510 |
 | IELTS Mastery Center Activities & Banks | 7 | 384 | 391 |
-| Sharded Search Index Entries | 0 | 10506 | 10506 |
+| Sharded Search Index Entries | 0 | 11369 | 11369 |
 | Core Learning Path Exercises | 192 | 0 | 192 |
-| **Combined Interactive Exercises** | **200** | **4464** | **4664** |
+| **Combined Interactive Exercises** | **200** | **6298** | **6498** |
 | Learning Path CEFR Units | 12 | 36 | 48 |
 | Learning Path Lessons | 48 | 216 | 264 |
 | Structured Assessments & CEFR Exams | 0 | 45 | 45 |
@@ -50,13 +55,13 @@ Generated automatically by `npm run validate:content`.
 
 | CEFR Level | Vocabulary Entries | Grammar Academy Lessons | Interactive Exercise Bank |
 |---|---:|---:|---:|
-| A1 | 775 | 8 | 100 |
-| A2 | 1002 | 8 | 100 |
-| B1 | 1724 | 8 | 100 |
-| B2 | 1292 | 8 | 100 |
-| C1 | 1120 | 8 | 100 |
-| C2 | 484 | 8 | 100 |
-| **Total** | **6397** | **48** | **600** |
+| A1 | 775 | 26 | 100 |
+| A2 | 1002 | 26 | 100 |
+| B1 | 1724 | 26 | 100 |
+| B2 | 1292 | 26 | 100 |
+| C1 | 1120 | 26 | 100 |
+| C2 | 484 | 26 | 100 |
+| **Total** | **6397** | **156** | **600** |
 
 ## Breakdown by CEFR Level (Milestone 2 Academies)
 
@@ -108,5 +113,5 @@ Note: Milestone 3 units additionally link **51 reused drill references** from th
 2. **Zero duplicate headwords** (normalized `word + senseLabel`) in expanded vocabulary packs.
 3. **Zero duplicate prompts** inside any expanded level exercise bank, within any Listening/Reading/Pronunciation/Writing lesson, or within any Milestone 3 learning-path lesson or assessment.
 4. **100% referential integrity**: every `vocabularyIds` reference inside all 80 thematic collections exists, every `relatedKnowledgeId` inside all 600 practice exercises resolves, every `IntegratedSequence` links valid assets, and every Milestone 3 `prerequisiteUnitIds`, `masteryAssessmentId`, `targetVocabIds`, `targetGrammarIds`, `reusedExerciseRefs`, and `linked*Ids` reference resolves.
-5. **100% evaluator round-trip check**: every expanded quiz, bank, Milestone 2 academy, Milestone 3, and Milestone 4 exercise (4464 total) passes `evaluateExerciseAnswer(ex, ex.correctAnswer) === true`.
+5. **100% evaluator round-trip check**: every expanded quiz, bank, Milestone 2 academy, Milestone 3, and Milestone 4 exercise (6298 total) passes `evaluateExerciseAnswer(ex, ex.correctAnswer) === true`.
 6. **100% valid external resource URLs**: all 36 resource URLs parse cleanly over HTTPS/HTTP with zero placeholder domains.

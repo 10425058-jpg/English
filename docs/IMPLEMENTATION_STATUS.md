@@ -1,6 +1,6 @@
 # English Quest — Implementation Status
 
-> Updated: 2026-12-02 | Active Branch: `feature/massive-knowledge-expansion` (Milestone 4 Batch 4C Complete)
+> Updated: 2026-12-03 | Active Branch: `feature/massive-knowledge-expansion` (Milestone 4 Batch 4D Complete)
 
 ## Milestone Summary
 
@@ -14,10 +14,13 @@
 - **Milestone 4 — Batch 4B (Core Vocabulary & Dictionary Studio Expansion):** **Completed & CI-Verified (`2d048eb`)**
   - Expanded curated non-duplicate vocabulary from `1,468` → **`6,421`** entries (`+4,953` new entries across A1–C2 with UK/US IPA, Vietnamese glosses, examples, collocations, synonyms & word families) and thematic collections from `30` → **`80`**.
   - Added `DictionaryInspectorModal` (dual UK/US audio, grammar patterns, usage traps, sibling polysemous senses, knowledge links) plus **Audio Dictation Check** & **Context Cloze** mastery modes in `VocabularyPage.tsx`, and regenerated **`7,914`** sharded EN+VI search entries.
-- **Milestone 4 — Batch 4C (Multiword Expression System & Collocations Lab):** **Implemented & Locally Verified**
+- **Milestone 4 — Batch 4C (Multiword Expression System & Collocations Lab):** **Completed & CI-Verified (`afdc328`)**
   - Authored **`805`** phrasal verbs (with `separability` and `transitivity`), **`546`** idioms (with `register` and `usageRestrictions`), **`1,216`** collocations across all 8 syntactic patterns with L1 contrast notes, **`25`** 3-tier communicative function groups, and **`122`** interactive drills (`4,664` total exercises), bringing total lexical + multiword catalog entries to **`8,988`** and indexed EN+VI search entries to **`10,506`**.
   - Built `MultiwordExplorerSection` integrated under `/vocabulary?tab=expressions` alongside updated search filtering and full Playwright + Vitest verification.
-  - Upcoming Batches **4D–4F** will add Morphology & Grammar (`55 -> 160+`), Domain Collections (`-> 200`) & Readings/Listening/Speaking/Writing expansion, and the bidirectional Knowledge Graph explorer sequentially.
+- **Milestone 4 — Batch 4D (Morphology, Contrastive Grammar & Register Transformation Lab):** **Implemented & Locally Verified**
+  - Authored **`292`** word families (`584` drills), **`304`** commonly confused-word sets (`608` drills), **`83`** 4-tier register transformation ladders (`166` drills), **`76`** contrastive grammar matrices (`152` drills), and **`+108`** new deep A1–C2 Grammar Academy lessons (**`163`** total, `26` per CEFR level + `7` core, `+324` quizzes), raising verified exercises to **`6,498`** and indexed EN+VI search entries to **`11,369`**.
+  - Built `MorphologyLabSection` (`/vocabulary?tab=word_building`), `ComparisonsAndRegisterSection` (`/grammar?tab=comparisons` / `register`), and shared `CompactExerciseList` inline practice engine.
+  - Upcoming Batches **4E–4F** will expand Thematic Collections (`80 -> 200`), Specialized Domains & Four-Skill Academies (`200+/200+/200+/150+`), final scaling (`15,000+` lexical / `20,000+` exercises), and the bidirectional Knowledge Graph explorer.
 
 ## Known Limitations
 1. Progress persists locally in browser `localStorage`; cross-device sync and teacher role auth await Phase 2 backend deployment.

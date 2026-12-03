@@ -6,6 +6,8 @@ export type KnowledgeSearchCategory =
   | 'all'
   | 'vocabulary'
   | 'collocation'
+  | 'word_family'
+  | 'confused_words'
   | 'collection'
   | 'grammar'
   | 'listening'

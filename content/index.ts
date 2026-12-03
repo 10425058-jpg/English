@@ -2,10 +2,12 @@ import type {
   AssembledIELTSMockExam,
   CEFRLevel,
   CollocationEntry,
+  ConfusedWordsPair,
   ConversationScenario,
   CurriculumMatrixEntry,
   Exercise,
   ExpressionFunctionGroup,
+  GrammarComparisonItem,
   GrammarTopic,
   IELTSIdeaVocabTopic,
   IELTSListeningActivity,
@@ -21,6 +23,7 @@ import type {
   ListeningContent,
   PronunciationLesson,
   ReadingPassage,
+  RegisterTransformationSet,
   ShadowingSession,
   SpeakingFrameworkGuide,
   SpeakingLesson,
@@ -29,6 +32,7 @@ import type {
   ThinkInEnglishActivity,
   Unit,
   Vocabulary,
+  WordFamilyGroup,
   WritingLesson,
 } from '@english-quest/shared';
 
@@ -43,13 +47,41 @@ const vocabLoaders: Record<CEFRLevel, () => Promise<Vocabulary[]>> = {
   C2: () => import('./vocabulary/c2').then((m) => m.C2_VOCABULARY),
 };
 
+async function mergeGrammarParts(parts: Array<Promise<GrammarTopic[]>>): Promise<GrammarTopic[]> {
+  return (await Promise.all(parts)).flat();
+}
+
 const grammarLoaders: Record<CEFRLevel, () => Promise<GrammarTopic[]>> = {
-  A1: () => import('./grammar/a1').then((m) => m.A1_GRAMMAR_TOPICS),
-  A2: () => import('./grammar/a2').then((m) => m.A2_GRAMMAR_TOPICS),
-  B1: () => import('./grammar/b1').then((m) => m.B1_GRAMMAR_TOPICS),
-  B2: () => import('./grammar/b2').then((m) => m.B2_GRAMMAR_TOPICS),
-  C1: () => import('./grammar/c1').then((m) => m.C1_GRAMMAR_TOPICS),
-  C2: () => import('./grammar/c2').then((m) => m.C2_GRAMMAR_TOPICS),
+  A1: () =>
+    mergeGrammarParts([
+      import('./grammar/a1').then((m) => m.A1_GRAMMAR_TOPICS),
+      import('./grammar/a1_plus').then((m) => m.A1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  A2: () =>
+    mergeGrammarParts([
+      import('./grammar/a2').then((m) => m.A2_GRAMMAR_TOPICS),
+      import('./grammar/a2_plus').then((m) => m.A2_GRAMMAR_TOPICS_PLUS),
+    ]),
+  B1: () =>
+    mergeGrammarParts([
+      import('./grammar/b1').then((m) => m.B1_GRAMMAR_TOPICS),
+      import('./grammar/b1_plus').then((m) => m.B1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  B2: () =>
+    mergeGrammarParts([
+      import('./grammar/b2').then((m) => m.B2_GRAMMAR_TOPICS),
+      import('./grammar/b2_plus').then((m) => m.B2_GRAMMAR_TOPICS_PLUS),
+    ]),
+  C1: () =>
+    mergeGrammarParts([
+      import('./grammar/c1').then((m) => m.C1_GRAMMAR_TOPICS),
+      import('./grammar/c1_plus').then((m) => m.C1_GRAMMAR_TOPICS_PLUS),
+    ]),
+  C2: () =>
+    mergeGrammarParts([
+      import('./grammar/c2').then((m) => m.C2_GRAMMAR_TOPICS),
+      import('./grammar/c2_plus').then((m) => m.C2_GRAMMAR_TOPICS_PLUS),
+    ]),
 };
 
 const exerciseLoaders: Record<CEFRLevel, () => Promise<Exercise[]>> = {
@@ -618,6 +650,30 @@ export async function loadExpressionGroups(): Promise<ExpressionFunctionGroup[]>
 
 export async function loadExpressionDrills(): Promise<Exercise[]> {
   return import('./expressions/expressionDrills').then((m) => m.EXPRESSION_DRILLS);
+}
+
+export async function loadWordFamilies(): Promise<WordFamilyGroup[]> {
+  const [partA, partB] = await Promise.all([
+    import('./morphology/wordFamilies_a').then((m) => m.WORD_FAMILIES_A),
+    import('./morphology/wordFamilies_b').then((m) => m.WORD_FAMILIES_B),
+  ]);
+  return [...partA, ...partB];
+}
+
+export async function loadConfusedWords(): Promise<ConfusedWordsPair[]> {
+  const [partA, partB] = await Promise.all([
+    import('./morphology/confusedWords_a').then((m) => m.CONFUSED_WORDS_A),
+    import('./morphology/confusedWords_b').then((m) => m.CONFUSED_WORDS_B),
+  ]);
+  return [...partA, ...partB];
+}
+
+export async function loadRegisterTransfers(): Promise<RegisterTransformationSet[]> {
+  return import('./morphology/registerTransfers').then((m) => m.REGISTER_TRANSFERS);
+}
+
+export async function loadGrammarComparisons(): Promise<GrammarComparisonItem[]> {
+  return import('./grammar/comparisons').then((m) => m.GRAMMAR_COMPARISONS);
 }
 
 

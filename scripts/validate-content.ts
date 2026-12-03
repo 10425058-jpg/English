@@ -32,16 +32,20 @@ import {
   loadIeltsWriting,
   loadIntegratedSequences,
   loadCollocations,
+  loadConfusedWords,
   loadExpressionDrills,
   loadExpressionGroups,
+  loadGrammarComparisons,
   loadIdioms,
   loadLearningResources,
   loadPhrasalVerbs,
   loadPronunciationLessons,
+  loadRegisterTransfers,
   loadShadowingSessions,
   loadSpeakingMindsetGuides,
   loadThematicCollections,
   loadThinkInEnglish,
+  loadWordFamilies,
 } from '../content/index';
 import { SEARCH_SHARD_MANIFEST } from '../content/search/manifest';
 import { buildSearchShardData } from './pipeline/generateSearchIndex';
@@ -94,6 +98,10 @@ export async function runValidation(writeReport = false): Promise<number> {
     collocations,
     expressionGroups,
     expressionDrills,
+    wordFamilies,
+    confusedWords,
+    registerTransfers,
+    grammarComparisons,
   ] = await Promise.all([
     loadAllVocabulary(),
     loadAllGrammar(),
@@ -124,6 +132,10 @@ export async function runValidation(writeReport = false): Promise<number> {
     loadCollocations(),
     loadExpressionGroups(),
     loadExpressionDrills(),
+    loadWordFamilies(),
+    loadConfusedWords(),
+    loadRegisterTransfers(),
+    loadGrammarComparisons(),
   ]);
 
   // 1. Vocabulary integrity
@@ -212,7 +224,7 @@ export async function runValidation(writeReport = false): Promise<number> {
 
     for (const qItem of g.quiz) {
       grammarQuizCount += 1;
-      if (!evaluateExerciseAnswer(qItem, qItem.correctAnswer)) {
+      if (!evaluateExerciseAnswer(qItem, qItem.correctAnswer).isCorrect) {
         errors.push(`Grammar quiz self-evaluation failed: ${qItem.id} (${g.id})`);
       }
     }
@@ -1367,7 +1379,131 @@ export async function runValidation(writeReport = false): Promise<number> {
     }
   }
 
-  const m4NewExercises = m4FullMockExercisesCount + expressionDrills.length;
+  // 22. Milestone 4 Batch 4D Morphology, Confused Words, Register Shifts & Grammar Expansion
+  const totalMorphGrammarTopics = GRAMMAR_TOPICS.length + expandedGrammar.length;
+  if (totalMorphGrammarTopics < 160) {
+    errors.push(`Batch 4D expected >= 160 total Grammar Academy lessons, found ${totalMorphGrammarTopics}`);
+  }
+  if (wordFamilies.length < 120) {
+    errors.push(`Batch 4D expected >= 120 word families, found ${wordFamilies.length}`);
+  }
+  if (confusedWords.length < 250) {
+    errors.push(`Batch 4D expected >= 250 confused word sets, found ${confusedWords.length}`);
+  }
+  if (registerTransfers.length < 40) {
+    errors.push(`Batch 4D expected >= 40 register transfers, found ${registerTransfers.length}`);
+  }
+  if (grammarComparisons.length < 48) {
+    errors.push(`Batch 4D expected >= 48 grammar comparisons, found ${grammarComparisons.length}`);
+  }
+
+  const wfIdSet = new Set<string>();
+  const wfRootSet = new Set<string>();
+  let wfDrillsCount = 0;
+  for (const wf of wordFamilies) {
+    if (wfIdSet.has(wf.id)) errors.push(`Duplicate word family ID: ${wf.id}`);
+    wfIdSet.add(wf.id);
+    const rk = wf.rootWord.toLowerCase().trim();
+    if (wfRootSet.has(rk)) errors.push(`Duplicate word family root: ${wf.rootWord}`);
+    wfRootSet.add(rk);
+    if (!wf.coreMeaning.trim() || !wf.coreMeaningVi.trim() || wf.members.length < 2) {
+      errors.push(`Word family ${wf.id} incomplete coreMeaning/members`);
+    }
+    for (const ex of wf.exercises) {
+      wfDrillsCount += 1;
+      if (exerciseIds.has(ex.id)) errors.push(`Duplicate word family drill ID: ${ex.id}`);
+      exerciseIds.add(ex.id);
+      if (!ex.explanation.trim() || !ex.explanationVi.trim()) {
+        errors.push(`Word family drill ${ex.id} missing explanation/explanationVi`);
+      }
+      if (!evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect) {
+        errors.push(`Word family drill ${ex.id} failed evaluateExerciseAnswer`);
+      }
+    }
+  }
+
+  const cwIdSet = new Set<string>();
+  const cwTitleSet = new Set<string>();
+  let cwDrillsCount = 0;
+  for (const cw of confusedWords) {
+    if (cwIdSet.has(cw.id)) errors.push(`Duplicate confused words ID: ${cw.id}`);
+    cwIdSet.add(cw.id);
+    const tk = cw.title.toLowerCase().trim();
+    if (cwTitleSet.has(tk)) errors.push(`Duplicate confused words title: ${cw.title}`);
+    cwTitleSet.add(tk);
+    if (cw.distinctions.length < 2 || !cw.vietnameseLearnerPitfall.trim()) {
+      errors.push(`Confused words ${cw.id} incomplete distinctions or pitfall`);
+    }
+    for (const ex of cw.exercises) {
+      cwDrillsCount += 1;
+      if (exerciseIds.has(ex.id)) errors.push(`Duplicate confused words drill ID: ${ex.id}`);
+      exerciseIds.add(ex.id);
+      if (!ex.explanation.trim() || !ex.explanationVi.trim()) {
+        errors.push(`Confused words drill ${ex.id} missing explanation/explanationVi`);
+      }
+      if (!evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect) {
+        errors.push(`Confused words drill ${ex.id} failed evaluateExerciseAnswer`);
+      }
+    }
+  }
+
+  const regIdSet = new Set<string>();
+  const regConceptSet = new Set<string>();
+  let regDrillsCount = 0;
+  for (const reg of registerTransfers) {
+    if (regIdSet.has(reg.id)) errors.push(`Duplicate register transfer ID: ${reg.id}`);
+    regIdSet.add(reg.id);
+    const ck = reg.concept.toLowerCase().trim();
+    if (regConceptSet.has(ck)) errors.push(`Duplicate register concept: ${reg.concept}`);
+    regConceptSet.add(ck);
+    if (
+      !reg.casual.expression.trim() ||
+      !reg.neutral.expression.trim() ||
+      !reg.formal.expression.trim() ||
+      !reg.academicOrExecutive.expression.trim()
+    ) {
+      errors.push(`Register transfer ${reg.id} missing one of four tiers`);
+    }
+    for (const ex of reg.exercises) {
+      regDrillsCount += 1;
+      if (exerciseIds.has(ex.id)) errors.push(`Duplicate register drill ID: ${ex.id}`);
+      exerciseIds.add(ex.id);
+      if (!ex.explanation.trim() || !ex.explanationVi.trim()) {
+        errors.push(`Register drill ${ex.id} missing explanation/explanationVi`);
+      }
+      if (!evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect) {
+        errors.push(`Register drill ${ex.id} failed evaluateExerciseAnswer`);
+      }
+    }
+  }
+
+  const cmpIdSet = new Set<string>();
+  const cmpTitleSet = new Set<string>();
+  let cmpDrillsCount = 0;
+  for (const cmp of grammarComparisons) {
+    if (cmpIdSet.has(cmp.id)) errors.push(`Duplicate grammar comparison ID: ${cmp.id}`);
+    cmpIdSet.add(cmp.id);
+    const ctk = cmp.title.toLowerCase().trim();
+    if (cmpTitleSet.has(ctk)) errors.push(`Duplicate grammar comparison title: ${cmp.title}`);
+    cmpTitleSet.add(ctk);
+    if (cmp.sideBySide.length < 2 || cmp.decisionGuide.length < 1) {
+      errors.push(`Grammar comparison ${cmp.id} incomplete sideBySide or decisionGuide`);
+    }
+    for (const ex of cmp.exercises) {
+      cmpDrillsCount += 1;
+      if (exerciseIds.has(ex.id)) errors.push(`Duplicate comparison drill ID: ${ex.id}`);
+      exerciseIds.add(ex.id);
+      if (!ex.explanation.trim() || !ex.explanationVi.trim()) {
+        errors.push(`Comparison drill ${ex.id} missing explanation/explanationVi`);
+      }
+      if (!evaluateExerciseAnswer(ex, ex.correctAnswer).isCorrect) {
+        errors.push(`Comparison drill ${ex.id} failed evaluateExerciseAnswer`);
+      }
+    }
+  }
+
+  const batch4DDrillsCount = wfDrillsCount + cwDrillsCount + regDrillsCount + cmpDrillsCount;
+  const m4NewExercises = m4FullMockExercisesCount + expressionDrills.length + batch4DDrillsCount;
 
   const m3NewExercises =
     m3LessonExercisesCount +
@@ -1453,6 +1589,9 @@ export async function runValidation(writeReport = false): Promise<number> {
   console.log(
     `Milestone 4C Multiword Expressions: ${phrasalVerbs.length} phrasal verbs, ${idioms.length} idioms, ${collocations.length} collocations (8 patterns: ${JSON.stringify(collocPatternCounts)}), ${expressionGroups.length} function groups, ${expressionDrills.length} drills`
   );
+  console.log(
+    `Milestone 4D Morphology & Grammar Expansion: ${wordFamilies.length} word families (${wfDrillsCount} drills), ${confusedWords.length} confused sets (${cwDrillsCount} drills), ${registerTransfers.length} register ladders (${regDrillsCount} drills), ${grammarComparisons.length} comparisons (${cmpDrillsCount} drills), ${totalGrammarTopics} Grammar Academy topics`
+  );
   console.log(`Sharded Search Index Entries: ${generatedSearchTotal} (manifest: ${SEARCH_SHARD_MANIFEST.totalEntries})`);
   console.log(`Curated Learning Resources: ${resources.length}`);
   console.log(`Curriculum Matrix Levels: ${matrix.length}`);
@@ -1479,15 +1618,19 @@ Generated automatically by \`npm run validate:content\`.
 
 ## Verified Live Content Counts
 
-| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 – M4C) | Total Verified |
+| Category | Core Seed / Phase 1 | Curriculum Expansion (M1 – M4D) | Total Verified |
 |---|---:|---:|---:|
 | Vocabulary & Lexical Entries | ${SEED_VOCABULARY.length} | ${expandedVocab.length} | ${totalVocab} |
 | Phrasal Verbs (Separable / Transitive Metadata) | 0 | ${phrasalVerbs.length} | ${phrasalVerbs.length} |
 | Idioms & Fixed Expressions (Register + Constraints) | 0 | ${idioms.length} | ${idioms.length} |
 | Collocations (All 8 Syntactic Patterns + L1 Traps) | 0 | ${collocations.length} | ${collocations.length} |
 | Expression Function Groups (3-Tier + Dialogues) | 0 | ${expressionGroups.length} | ${expressionGroups.length} |
-| **Total Lexical + Multiword Catalog Entries** | **${SEED_VOCABULARY.length}** | **${expandedVocab.length + phrasalVerbs.length + idioms.length + collocations.length}** | **${totalVocab + phrasalVerbs.length + idioms.length + collocations.length}** |
+| Word Families (Root + Derivative Networks) | 0 | ${wordFamilies.length} | ${wordFamilies.length} |
+| Commonly Confused Words (Contrasts + L1 Traps) | 0 | ${confusedWords.length} | ${confusedWords.length} |
+| **Total Lexical, Multiword & Precision Entries** | **${SEED_VOCABULARY.length}** | **${expandedVocab.length + phrasalVerbs.length + idioms.length + collocations.length + wordFamilies.length + confusedWords.length}** | **${totalVocab + phrasalVerbs.length + idioms.length + collocations.length + wordFamilies.length + confusedWords.length}** |
 | Grammar Academy Lessons | ${GRAMMAR_TOPICS.length} | ${expandedGrammar.length} | ${totalGrammarTopics} |
+| Contrastive Grammar Matrices | 0 | ${grammarComparisons.length} | ${grammarComparisons.length} |
+| Register Transformation Ladders | 0 | ${registerTransfers.length} | ${registerTransfers.length} |
 | Thematic Vocabulary Collections | 0 | ${collections.length} | ${collections.length} |
 | Interactive Practice Bank Exercises | 0 | ${expandedExercises.length} | ${expandedExercises.length} |
 | Grammar Academy Mini-Quizzes | ${legacyGrammarQuizzes} | ${grammarQuizCount} | ${legacyGrammarQuizzes + grammarQuizCount} |
@@ -1495,6 +1638,7 @@ Generated automatically by \`npm run validate:content\`.
 | Milestone 3 Curriculum, Assessment & IELTS Exercises (Newly Authored) | 0 | ${m3NewExercises} | ${m3NewExercises} |
 | Milestone 4A Full 40/40 Mock Listening & Reading Questions | 0 | ${m4FullMockExercisesCount} | ${m4FullMockExercisesCount} |
 | Milestone 4C Expression & Collocation Drills | 0 | ${expressionDrills.length} | ${expressionDrills.length} |
+| Milestone 4D Word-Building, Confused Words, Register & Comparison Drills | 0 | ${batch4DDrillsCount} | ${batch4DDrillsCount} |
 | IELTS Mastery Center Activities & Banks | 7 | ${ieltsTotalEntries} | ${7 + ieltsTotalEntries} |
 | Sharded Search Index Entries | 0 | ${generatedSearchTotal} | ${generatedSearchTotal} |
 | Core Learning Path Exercises | ${legacyPathExercises} | 0 | ${legacyPathExercises} |

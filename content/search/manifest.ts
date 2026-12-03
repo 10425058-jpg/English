@@ -10,17 +10,17 @@ export interface SearchShardManifest {
 
 export const SEARCH_SHARD_MANIFEST: SearchShardManifest = {
   "version": 1,
-  "totalEntries": 10506,
+  "totalEntries": 11369,
   "shards": [
     {
       "id": "vocab_core",
       "label": "Vocabulary & Collections",
-      "count": 9068
+      "count": 9664
     },
     {
       "id": "grammar_core",
       "label": "Grammar Rules",
-      "count": 55
+      "count": 322
     },
     {
       "id": "skills_core",
